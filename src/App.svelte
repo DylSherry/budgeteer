@@ -13,7 +13,7 @@
   $effect(() => { void app.tab; window.scrollTo(0, 0); });
   $effect(() => { document.documentElement.style.overflow = app.sheets.length ? 'hidden' : ''; });
 </script>
-{#snippet tab([id, name, I]: [Tab, string, typeof Wallet])}<button aria-current={app.tab === id ? 'page' : undefined} onclick={() => { if (app.tab === id) window.scrollTo({ top: 0, behavior: 'smooth' }); app.tab = id; }}><I size={22} />{name}</button>{/snippet}
+{#snippet tab([id, name, I]: [Tab, string, typeof Wallet])}<button aria-current={app.tab === id ? 'page' : undefined} onclick={() => { if (app.tab === id) window.scrollTo({ top: 0, behavior: 'smooth' }); else if (id === 'budget') app.viewing = app.now; app.tab = id; }}><I size={22} />{name}</button>{/snippet}
 <div inert={app.sheets.length > 0}>
   {#if app.screen === 'welcome'}<Welcome />{:else if app.screen === 'locked'}<Locked />{:else if app.screen === 'open' && app.data}
     {#if app.demo}<div class="demo"><span>Sample data, nothing is saved</span><button onclick={leaveDemo}>Set up mine</button></div>{/if}

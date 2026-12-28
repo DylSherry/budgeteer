@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FileText } from '@lucide/svelte';
-  import { hasPot, inPeriod, money, payFrom, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
+  import { counts, hasPot, inPeriod, money, payFrom, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
   import { merchant, NeedsPassword, parseCsv, parsePdf, review, type Review } from '../lib/statement';
   import { app, close, commit, open, view } from '../store.svelte';
   let rows = $state<Review[]>([]), busy = $state(false), error = $state(''), file = $state<File | null>(null), locked = $state(false), password = $state(''), replace = $state(true);
@@ -20,6 +20,7 @@
   const cats = $derived(view.d.categories.filter((c) => !c.archived));
   // Totals typed in by hand for the same month and category would count the same money twice.
   const totals = $derived.by(() => { const keys = new Set(picked.map((r) => `${periodAt(view.d, r.date).start}|${r.categoryId}`)); return view.d.txs.filter((t) => t.source === 'total' && keys.has(`${periodAt(view.d, t.date).start}|${t.categoryId}`)); });
+  const before = $derived(picked.filter((r) => { const p = periodAt(view.d, r.date); return p.end < view.current.start || !counts(view.d, p, r); }));
   const sorted = $derived(rows.map((r, i) => ({ r, i })).sort((a, b) => +!!a.r.why - +!!b.r.why || (a.r.date < b.r.date ? 1 : -1)));
   const NEW = '+new';
   function choose(r: Review, id: string) { r.categoryId = id || null; const m = merchant(r.desc); if (m) for (const o of rows) if (!o.categoryId && merchant(o.desc) === m) o.categoryId = r.categoryId; }
@@ -45,7 +46,7 @@
       <div class="item" class:off={!r.include}><input type="checkbox" aria-label="Include {r.desc}" bind:checked={r.include} /><div class="mid"><div class="top"><b>{r.desc}</b><span>{r.amount < 0 ? '+' : ''}{money(Math.abs(r.amount), true)}</span></div><div class="low"><small>{showDate(r.date)}{r.why ? `, ${WHY[r.why].toLowerCase()}` : ''}</small>{#if r.include}<select aria-label="Category for {r.desc}" class:none={!r.categoryId} value={r.categoryId ?? ''} onchange={(e) => { if (e.currentTarget.value === NEW) { e.currentTarget.value = r.categoryId ?? ''; open({ is: 'editCategory', made: (id) => choose(r, id) }); } else choose(r, e.currentTarget.value); }}><option value="">Choose category</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}<option value={NEW}>+ New category</option></select>{/if}</div></div></div>
     {/each}
   </div>
-  <div class="foot">{#if totals.length}<label class="rep"><input type="checkbox" bind:checked={replace} /> Replace the totals you typed in, so nothing counts twice</label>{/if}<button class="btn" disabled={!picked.length} onclick={add}>Add {picked.length}, {money(picked.reduce((n, r) => n + r.amount, 0))}</button></div>
+  <div class="foot">{#if before.length}<p class="soft" style:margin-bottom="10px">{before.length === picked.length ? 'All of these are' : `${before.length} of these ${before.length === 1 ? 'is' : 'are'}`} from before {view.waiting ? 'you entered your balance' : 'this month'}, so {before.length === 1 ? "it won't" : "they won't"} count against {view.waiting ? 'it' : 'this budget'}.</p>{/if}{#if totals.length}<label class="rep"><input type="checkbox" bind:checked={replace} /> Replace the totals you typed in, so nothing counts twice</label>{/if}<button class="btn" disabled={!picked.length} onclick={add}>Add {picked.length}, {money(picked.reduce((n, r) => n + r.amount, 0))}</button></div>
 {/if}
 <style>
   .pick { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 18px 0; padding: 34px 16px; border: 2px dashed var(--soft); border-radius: 18px; cursor: pointer; text-align: center; overflow-wrap: anywhere; } .pick:focus-within { border-color: var(--brand); }

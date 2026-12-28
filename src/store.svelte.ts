@@ -1,5 +1,5 @@
 /** The open budget, what's on screen, and saving. */
-import { isWaiting, periodAt, summarise, today, type Data, type Kind, type Tx } from './lib/budget';
+import { isHistory, isWaiting, periodAt, summarise, today, type Data, type Kind, type Tx } from './lib/budget';
 import * as vault from './lib/vault';
 import { sample } from './lib/sample';
 
@@ -21,6 +21,7 @@ export const view = {
   get current() { return periodAt(app.data!, app.now); },
   /** Before the first pay, and looking at the stretch before it. */
   get waiting() { return this.isNow && isWaiting(app.data!, app.now); },
+  get history() { return isHistory(app.data!, this.period); },
   get isNow() { return this.period.start === this.current.start; },
   get sum() { return summarise(app.data!, this.period, app.now); },
 };

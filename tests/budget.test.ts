@@ -87,6 +87,17 @@ describe('budget', () => {
     const before = B.summarise(d, p, now).left; expect(B.payFrom(d, { id: 'x', date: now, amount: 150000, categoryId: 'trip', note: '', source: 'use' })).toBe(0);
     expect(B.summarise(d, p, now).left).toBe(before); expect(B.inPot(d, d.categories.at(-1)!)).toBe(250000); expect(B.monthlyNeed(d, d.categories.at(-1)!, p)).toBeNull();
   });
+  it('leaves out what was spent before the balance was entered', () => {
+    const d = make(); d.payday = 31; d.created = now; d.plans = { '2026-11-30': { income: 2000000, alloc: {} } }; B.setFirstPay(d, '2027-01-31', now);
+    const add = (id: string, date: string, amount: number, x = {}) => B.putTx(d, { id, date, amount, categoryId: 'food', note: '', source: 'quick', ...x });
+    const w = B.periodAt(d, now); B.editPlan(d, w, (x) => { x.income = 400000; x.alloc.food = 400000; });
+    add('camp', '2026-12-20', 60000, { source: 'import', ref: 'r1' }); add('today', now, 5000, { source: 'import', ref: 'r2' });
+    expect(B.summarise(d, w, now).left).toBe(400000); expect(B.isHistory(d, B.periodAt(d, '2026-12-20'))).toBe(true); expect(B.isHistory(d, w)).toBe(false);
+    add('later', now, 10000); add('jan', '2027-01-03', 20000, { source: 'import', ref: 'r3' }); expect(B.summarise(d, w, now).left).toBe(370000);
+    B.setBalance(d, w, 390000, '2027-01-04'); const s = B.summarise(d, w, '2027-01-04'); expect(s.left).toBe(370000); expect(s.unassigned).toBe(20000); expect(s.lines.find((l) => l.cat.id === 'food')!.spent).toBe(0);
+    add('old', '2027-01-02', 9900, { source: 'import', ref: 'r4' }); expect(B.summarise(d, w, '2027-01-04').left).toBe(370000); add('new', '2027-01-04', 1000); expect(B.summarise(d, w, '2027-01-04').left).toBe(369000);
+  });
+  it('has no budget to go over before the first plan', () => { const d = make(), old = B.periodOf('2026-12-10', 25); expect(B.isHistory(d, old)).toBe(true); expect(B.isHistory(d, p)).toBe(false); expect(B.planFor(d, old).income).toBe(0); });
   it('formats money', () => { expect(B.money(123456789).replace(/\u00a0/g, ' ')).toBe('R 1 234 567.89'); expect(B.money(-5000).replace(/\u00a0/g, ' ')).toBe('−R 50'); });
   it('makes sample data that balances on any day', () => { for (let i = 0; i < 40; i++) { const t = B.addDays('2026-12-28', i), d = sample(t); expect(B.isData(d)).toBe(true); expect(B.summarise(d, B.periodOf(t, d.payday), t).unassigned).toBeGreaterThanOrEqual(0); } });
 });

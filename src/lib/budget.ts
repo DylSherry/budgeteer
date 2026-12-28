@@ -6,9 +6,9 @@ export const hasPot = (c?: { kind: Kind }) => c?.kind === 'goal' || c?.kind === 
 export interface Fund { target: number; by?: string; yearly?: boolean; start: number }
 export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean; fund?: Fund }
 /** income is take-home pay. pay is what it was worked out from, if it was entered before tax. */
-export interface Plan { income: number; pay?: Pay; alloc: Record<string, number> }
+export interface Plan { income: number; /** income is what was in the account on this day, so earlier spending is already out of it. */ asOf?: string; pay?: Pay; alloc: Record<string, number> }
 /** 'put' and 'tick' fill a goal, and 'use' spends what's in it, so it doesn't count against the month. 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
-export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back' | 'put' | 'use'; ref?: string }
+export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back' | 'put' | 'use'; ref?: string; /** Set when it's known whether this counts against the budget. */ counts?: boolean }
 export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string }
 export type AccountType = 'spending' | 'savings' | 'taxfree' | 'investment';
 export interface Account { id: string; name: string; type: AccountType; entries: Entry[] }
@@ -60,18 +60,38 @@ export function comingPaydays(payday: number, now: string, n = 3): string[] {
 
 /** The plan in force for a period: its own, or the latest one before it. Old months keep the plan they had. */
 export function planFor(d: Data, p: Period): Plan {
+  if (isHistory(d, p)) return { income: 0, alloc: {} };
   const keys = Object.keys(d.plans).sort();
-  const key = keys.filter((k) => k <= p.end).at(-1) ?? keys[0];
+  const key = keys.filter((k) => k <= p.end).at(-1);
   return key ? d.plans[key]! : { income: 0, alloc: {} };
 }
+/** Before any budget existed: spending to look back on, with nothing to compare it to. */
+export const isHistory = (d: Data, p: Period) => { const first = Object.keys(d.plans).sort()[0]; return (!!first && p.end < first) || (!!d.first && p.end < d.first.from); };
+const asOf = (d: Data, p: Period) => planFor(d, p).asOf ?? (d.first?.from === p.start ? d.first.from : undefined);
+export const isImported = (t: Pick<Tx, 'ref'>) => !!t.ref && !t.ref.startsWith('short:');
+/** Whether spending counts against its period. What had already left the account when the balance was entered doesn't. */
+export function counts(d: Data, p: Period, t: Pick<Tx, 'date' | 'ref' | 'counts'>): boolean {
+  if (t.counts !== undefined) return t.counts;
+  const from = asOf(d, p);
+  return !from || t.date > from || (t.date === from && !isImported(t));
+}
+/** Starts the current stretch from what's in the account now. What's left in each category stays the same. */
+export function setBalance(d: Data, p: Period, amount: number, now: string) {
+  const s = summarise(d, p, now);
+  for (const t of d.txs) if (inPeriod(t, p) && counts(d, p, t)) t.counts = false;
+  editPlan(d, p, (plan) => {
+    plan.income = amount; plan.asOf = now; delete plan.pay;
+    for (const l of s.lines) if (l.alloc && l.spent) plan.alloc[l.cat.id] = Math.max(0, l.left);
+  });
+}
 export function editPlan(d: Data, p: Period, change: (plan: Plan) => void) {
-  const now = planFor(d, p), plan: Plan = { income: now.income, alloc: { ...now.alloc }, ...(now.pay ? { pay: { ...now.pay } } : {}) };
+  const now = planFor(d, p), plan = copyPlan(now);
   change(plan);
   for (const k of Object.keys(d.plans)) if (k > p.start && k <= p.end) delete d.plans[k];
   d.plans[p.start] = plan;
 }
 
-const copyPlan = (p: Plan): Plan => ({ income: p.income, alloc: { ...p.alloc }, ...(p.pay ? { pay: { ...p.pay } } : {}) });
+const copyPlan = (p: Plan): Plan => ({ income: p.income, alloc: { ...p.alloc }, ...(p.pay ? { pay: { ...p.pay } } : {}), ...(p.asOf ? { asOf: p.asOf } : {}) });
 /** Sets or clears the first payday. The salary plan waits for that day, and until then there's a plan for the money at hand. */
 export function setFirstPay(d: Data, date: string | null, now: string) {
   const waiting = isWaiting(d, now), current = periodAt(d, now), hand = waiting ? copyPlan(planFor(d, current)) : { income: 0, alloc: {} };
@@ -97,7 +117,7 @@ export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigne
 export function summarise(d: Data, p: Period, now: string): Summary {
   const plan = planFor(d, p), spent = new Map<string | null, number>();
   let back = 0;
-  for (const t of d.txs) if (inPeriod(t, p)) if (t.source === 'back') back -= t.amount; else if (t.source !== 'use') spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
+  for (const t of d.txs) if (inPeriod(t, p) && counts(d, p, t)) if (t.source === 'back') back -= t.amount; else if (t.source !== 'use') spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
   const lines = d.categories.filter((c) => !c.archived || spent.get(c.id)).map((cat) => {
     const alloc = plan.alloc[cat.id] ?? 0, s = spent.get(cat.id) ?? 0;
     return { cat, alloc, spent: s, left: alloc - s };
@@ -117,7 +137,7 @@ export function summarise(d: Data, p: Period, now: string): Summary {
 /** Everyday spending on each day of the period. */
 export function daily(d: Data, p: Period): number[] {
   const kinds = new Map(d.categories.map((c) => [c.id, c.kind])), out = Array<number>(p.days).fill(0);
-  for (const t of d.txs) if (inPeriod(t, p) && (t.categoryId === null || kinds.get(t.categoryId) === 'everyday')) out[dayDiff(p.start, t.date)]! += t.amount;
+  for (const t of d.txs) if (inPeriod(t, p) && counts(d, p, t) && (t.categoryId === null || kinds.get(t.categoryId) === 'everyday')) out[dayDiff(p.start, t.date)]! += t.amount;
   return out.map((n) => Math.max(0, n));
 }
 export type Pace = 'none' | 'ok' | 'fast' | 'over';
@@ -184,7 +204,7 @@ export function toggleDone(d: Data, categoryId: string, p: Period, now: string):
 /** Makes a category's spending for the period add up to a typed total. */
 export function setTotal(d: Data, categoryId: string, p: Period, total: number, now: string) {
   for (const t of d.txs.filter((x) => x.source === 'total' && x.categoryId === categoryId && inPeriod(x, p))) removeTx(d, t.id);
-  const spent = d.txs.filter((t) => t.categoryId === categoryId && t.source !== 'back' && inPeriod(t, p)).reduce((n, t) => n + t.amount, 0);
+  const spent = d.txs.filter((t) => t.categoryId === categoryId && t.source !== 'back' && inPeriod(t, p) && counts(d, p, t)).reduce((n, t) => n + t.amount, 0);
   if (total !== spent) putTx(d, { id: uid(), date: clampTo(now, p), amount: total - spent, categoryId, note: 'Set as a total', source: 'total' });
 }
 /** Takes money out of a savings account and back into this month's everyday money. */

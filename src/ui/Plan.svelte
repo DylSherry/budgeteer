@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Minus, Plus } from '@lucide/svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { addDays, editPlan, inPot, money, monthlyNeed, rands, showDate, type Kind } from '../lib/budget';
+  import { addDays, editPlan, inPot, money, monthlyNeed, rands, setBalance, showDate, type Kind } from '../lib/budget';
   import { app, commit, open, view } from '../store.svelte';
   import Icon from './Icon.svelte';
   const s = $derived(view.sum), lines = $derived(s.lines.filter((l) => !l.cat.archived));
@@ -16,7 +16,7 @@
   untrack(() => { app.viewing = app.now; });
   onDestroy(() => { app.viewing = app.now; });
   const next = $derived(addDays(view.current.end, 1)), pay = $derived(showDate(next));
-  const editHand = () => open({ is: 'amount', title: `Money until ${pay}`, hint: 'What you have to live on until your first pay.', value: s.plan.income, save: (c) => commit((d) => editPlan(d, view.period, (p) => { p.income = c; delete p.pay; })) });
+  const editHand = () => open({ is: 'amount', title: `Money until ${pay}`, hint: "What's in your account right now. Anything you've already spent is already out of it.", value: s.plan.income, save: (c) => commit((d) => setBalance(d, view.current, c, app.now)) });
 </script>
 <div class="page">
   <header><h1>Plan</h1></header>

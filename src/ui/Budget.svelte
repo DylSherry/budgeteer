@@ -10,7 +10,7 @@
   const everyday = $derived(of('everyday')), mark = $derived(s.daysLeft && s.elapsed ? (s.elapsed + 1) / p.days * 100 : null);
   const oldest = $derived(view.d.txs.reduce((m, t) => (t.date < m ? t.date : m), app.now));
   const stale = $derived(!app.demo && dayDiff(view.d.lastBackup ?? view.d.created, app.now) >= 30);
-  const word = (l: Line) => { const x = pace(l, s, p); return x === 'over' ? `${money(-l.left)} over` : `${rands(l.left)} left`; };
+  const word = (l: Line) => { if (view.history) return `${money(l.spent)}`; const x = pace(l, s, p); return x === 'over' ? `${money(-l.left)} over` : `${rands(l.left)} left`; };
   const due = (l: Line) => !!l.cat.fund?.by && view.isNow && dayDiff(app.now, l.cat.fund.by) <= 30;
   function tick(l: Line) { let ok = true; const done = l.left <= 0; commit((d) => { ok = toggleDone(d, l.cat.id, p, app.now); }, `${l.cat.name} ${done ? 'unticked' : l.cat.kind === 'save' ? 'moved' : hasPot(l.cat) ? 'set aside' : 'paid'}`); if (!ok) { app.toast = null; open({ is: 'category', id: l.cat.id }); } }
 </script>
@@ -21,33 +21,33 @@
       <button class="icon-btn" aria-label="Next month" disabled={view.isNow} onclick={() => { app.viewing = addDays(p.end, 1); if (view.isNow) app.viewing = app.now; }}><ChevronRight size={22} /></button></div>
     <button class="icon-btn" aria-label="Settings" onclick={() => open({ is: 'settings' })}><Settings size={22} /></button>
   </header>
-  <section class="hero"><p class="soft">{s.daysLeft ? 'Left for everyday spending' : 'Left over at the end'}</p><p class="big" class:bad={s.left < 0}>{rands(s.left)}</p><Runway />{#if s.back > 0}<p class="soft" style:margin-top="8px">Includes {money(s.back)} taken from savings</p>{/if}</section>
+  <section class="hero"><p class="soft">{view.history ? 'Everyday spending before your budget started' : s.daysLeft ? 'Left for everyday spending' : 'Left over at the end'}</p><p class="big" class:bad={s.left < 0 && !view.history}>{rands(view.history ? s.everydaySpent : s.left)}</p><Runway />{#if s.back > 0}<p class="soft" style:margin-top="8px">Includes {money(s.back)} taken from savings</p>{/if}</section>
 
   {#if view.waiting && !s.plan.income}<button class="note" onclick={() => { app.tab = 'plan'; }}><span>What do you have to live on until your first pay?</span><b>Add it</b></button>{/if}
   {#if s.unassigned && view.isNow && s.plan.income}
     <button class="note" class:over={s.unassigned < 0} onclick={() => { app.tab = 'plan'; }}><span>{s.unassigned > 0 ? `${rands(s.unassigned)} ${view.waiting ? 'of your money' : 'of your pay'} has no job yet` : `Your plan is ${rands(-s.unassigned)} more than ${view.waiting ? 'you have' : 'your pay'}`}</span><b>Open plan</b></button>
   {/if}
-  {#if s.uncategorised}<button class="note" onclick={() => { app.tab = 'spending'; }}><span>{money(s.uncategorised)} spent without a category</span><b>Sort it</b></button>{/if}
+  {#if s.uncategorised && !view.history}<button class="note" onclick={() => { app.tab = 'spending'; }}><span>{money(s.uncategorised)} spent without a category</span><b>Sort it</b></button>{/if}
   {#if stale}<button class="note" onclick={() => open({ is: 'settings' })}><span>{view.d.lastBackup ? 'Your last backup is over a month old' : 'You have no backup yet'}</span><b>Back up</b></button>{/if}
 
-  <div class="sect"><h2>Everyday</h2><span>{rands(s.everydaySpent)} of {rands(s.everydayPlan)}</span></div>
+  <div class="sect"><h2>Everyday</h2><span>{rands(s.everydaySpent)}{view.history ? '' : ` of ${rands(s.everydayPlan)}`}</span></div>
   <div class="list">
-    {#each everyday as l (l.cat.id)}{@const x = pace(l, s, p)}
+    {#each everyday as l (l.cat.id)}{@const x = view.history ? 'none' : pace(l, s, p)}
       <button class="row k-everyday" onclick={() => open({ is: 'category', id: l.cat.id })}>
         <span class="ico"><Icon name={l.cat.icon} /></span>
         <span class="mid"><span class="top"><b>{l.cat.name}</b><span class="num" class:bad={x === 'over'}>{word(l)}</span></span>
-          <span class="bar"><i class:over={x === 'over'} style:width="{l.alloc ? Math.min(100, Math.max(0, l.spent / l.alloc * 100)) : 100}%"></i>{#if mark}<u style:left="{mark}%"></u>{/if}</span>
-          <small class:warn={x === 'fast'}>{#if x === 'fast'}<TriangleAlert size={13} aria-hidden="true" /> Going faster than the month{:else}{money(l.spent)} of {money(l.alloc)}{/if}</small></span>
+          {#if !view.history}<span class="bar"><i class:over={x === 'over'} style:width="{l.alloc ? Math.min(100, Math.max(0, l.spent / l.alloc * 100)) : 100}%"></i>{#if mark}<u style:left="{mark}%"></u>{/if}</span>
+          <small class:warn={x === 'fast'}>{#if x === 'fast'}<TriangleAlert size={13} aria-hidden="true" /> Going faster than the month{:else}{money(l.spent)} of {money(l.alloc)}{/if}</small>{/if}</span>
       </button>
-    {:else}<div class="empty"><b>No everyday budgets yet</b>Decide what you can spend on things like groceries and transport.<button class="btn" onclick={() => { app.tab = 'plan'; }}>Open plan</button></div>{/each}
+    {:else}{#if view.history}<div class="empty">Nothing here.</div>{:else}<div class="empty"><b>No everyday budgets yet</b>Decide what you can spend on things like groceries and transport.<button class="btn" onclick={() => { app.tab = 'plan'; }}>Open plan</button></div>{/if}{/each}
   </div>
 
-  {#each groups as g (g.kind)}{#if g.lines.length}
-    <div class="sect"><h2>{g.title}</h2>{#if g.lines.some((l) => l.alloc)}<span>{g.lines.filter((l) => l.alloc && l.left <= 0).length} of {g.lines.filter((l) => l.alloc).length} done</span>{/if}</div>
+  {#each groups as g (g.kind)}{#if g.lines.length && (!view.history || g.lines.some((l) => l.spent))}
+    <div class="sect"><h2>{g.title}</h2>{#if !view.history && g.lines.some((l) => l.alloc)}<span>{g.lines.filter((l) => l.alloc && l.left <= 0).length} of {g.lines.filter((l) => l.alloc).length} done</span>{/if}</div>
     <div class="list">
       {#each g.lines as l (l.cat.id)}{@const done = l.left <= 0}
         <div class="row k-{g.kind}"><button class="open" onclick={() => open({ is: 'category', id: l.cat.id })}><span class="ico"><Icon name={l.cat.icon} /></span><span class="mid"><b>{l.cat.name}</b><small class:warn={due(l)}>{l.cat.fund ? `${rands(inPot(view.d, l.cat))} of ${rands(l.cat.fund.target)}${l.cat.fund.by ? `, ${due(l) ? 'due' : 'by'} ${showDate(l.cat.fund.by)}` : ''}` : done ? g.done : l.spent > 0 ? `${money(l.spent)} so far` : 'To do'}</small></span>{#if l.alloc || l.spent}<span class="num">{money(l.alloc || l.spent)}</span>{/if}</button>
-          {#if l.alloc || l.spent}<button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {g.done.toLowerCase()}" onclick={() => tick(l)}><span><Check size={17} strokeWidth={3} /></span></button>{/if}</div>
+          {#if !view.history && (l.alloc || l.spent)}<button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {g.done.toLowerCase()}" onclick={() => tick(l)}><span><Check size={17} strokeWidth={3} /></span></button>{/if}</div>
       {/each}
     </div>
   {/if}{/each}

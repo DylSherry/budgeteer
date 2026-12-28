@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { comingPaydays, editPlan, firstPay, isWaiting, setFirstPay, setPayday, showDate, today } from '../lib/budget';
+  import { comingPaydays, firstPay, isWaiting, setBalance, setFirstPay, setPayday, showDate, today } from '../lib/budget';
   import * as vault from '../lib/vault';
   import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
   import { app, close, commit, leaveDemo, lockNow, open, saved, start, toast, view } from '../store.svelte';
@@ -9,7 +9,7 @@
   const waiting = $derived(!!app.data && isWaiting(app.data, app.now)), paydays = $derived(app.data ? comingPaydays(app.data.payday, app.now) : []);
   function chooseFirst(date: string) {
     commit((d) => setFirstPay(d, date || null, app.now));
-    if (date) open({ is: 'amount', title: `Money until ${showDate(date)}`, hint: 'What you have to live on until your first pay.', value: view.sum.plan.income, save: (c) => commit((d) => editPlan(d, view.period, (p) => { p.income = c; delete p.pay; })) });
+    if (date) open({ is: 'amount', title: `Money until ${showDate(date)}`, hint: "What's in your account right now. Anything you've already spent is already out of it.", value: view.sum.plan.income, save: (c) => commit((d) => setBalance(d, view.current, c, app.now)) });
   }
   onMount(async () => { canBio = await vault.bioAvailable(); });
   const run = async (what: string, f: () => Promise<void>) => { if (busy) return; busy = what; try { await f(); } catch (e) { const x = e as Error; if (x.name !== 'AbortError') toast(x.name === 'NotAllowedError' ? 'Cancelled.' : x.message); } busy = ''; };

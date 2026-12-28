@@ -10,6 +10,7 @@
   const future = (i: number) => i > past || (i === past && !days[i] && s.daysLeft > 0);
   const label = $derived.by(() => {
     if (picked !== null) { const d = showDate(addDays(p.start, picked), { weekday: 'short', day: 'numeric', month: 'short' }); return future(picked) ? `${d}: ${rands(s.perDay)} to spend` : `${d}: ${money(days[picked]!)} spent`; }
+    if (view.history) return 'For looking back. None of it counts against your budget.';
     if (app.viewing !== app.now && !s.daysLeft) return `${rands(s.everydaySpent)} spent of ${rands(s.everydayPlan)}`;
     if (s.left < 0) return `Over by ${rands(-s.left)} with ${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'} to payday`;
     return `${rands(s.perDay)} a day for ${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'}`;
