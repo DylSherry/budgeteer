@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Trash2 } from '@lucide/svelte';
-  import { growth, inPeriod, money, pace, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, showDate, takeOut, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
+  import { editPlan, growth, inPeriod, money, pace, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, showDate, takeOut, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
   import { app, close, commit, open, view, type Sheet as S } from '../store.svelte';
   import { TYPES } from './Accounts.svelte';
   import Icon, { ICONS } from './Icon.svelte';
@@ -10,6 +10,7 @@
   import TxRow from './TxRow.svelte';
   import Import from './Import.svelte';
   import Settings from './Settings.svelte';
+  import Pay from './Pay.svelte';
   import Passcode from './Passcode.svelte';
   let { s, top }: { s: S; top: boolean } = $props();
 
@@ -20,6 +21,9 @@
   let amount = $state(tx ? Math.abs(tx.amount) : s.is === 'amount' ? s.value : 0), categoryId = $state<string | null>(tx?.categoryId ?? (s.is === 'add' ? s.categoryId : null) ?? null), date = $state(tx?.date ?? app.now), note = $state(tx?.note ?? '');
   // svelte-ignore state_referenced_locally
   let name = $state(old?.name ?? oldAcc?.name ?? ''), icon = $state(old?.icon ?? 'dot'), kind = $state(old?.kind ?? (s.is === 'editCategory' ? s.kind : undefined) ?? 'everyday'), linked = $state(old?.accountId ?? ''), type = $state<AccountType>(oldAcc?.type ?? 'savings'), entryKind = $state<'balance' | 'in' | 'out'>('balance');
+  // svelte-ignore state_referenced_locally
+  let income = $state(s.is === 'pay' ? view.sum.plan.income : 0), pay = $state(s.is === 'pay' ? $state.snapshot(view.sum.plan.pay) : undefined);
+  const savePay = () => { const n = income, p = $state.snapshot(pay); close(() => commit((d) => editPlan(d, view.period, (x) => { x.income = n; if (p) x.pay = p; else delete x.pay; }))); };
   const cats = $derived([...view.d.categories.filter((c) => !c.archived || c.id === categoryId)].sort((a, b) => rank(a) - rank(b)));
   const rank = (c: Category) => ({ everyday: 0, bill: 1, save: 2 })[c.kind];
   const LOCKS = { everyday: 'Everyday', bill: 'Bill', save: 'Savings' } as const;
@@ -46,6 +50,7 @@
   </Sheet>
 {:else if s.is === 'amount'}
   <Sheet title={s.title} {top}>{#if s.hint}<p class="soft center">{s.hint}</p>{/if}<Keypad bind:value={amount} /><button class="btn" onclick={() => { const c = amount; close(() => s.save(c)); }}>Save</button></Sheet>
+{:else if s.is === 'pay'}<Sheet title="Monthly pay" {top}><Pay bind:income bind:pay /><button class="btn" disabled={!income} onclick={savePay}>Save</button></Sheet>
 {:else if s.is === 'category'}
   {@const l = view.sum.lines.find((x) => x.cat.id === s.id)}
   {#if l}{@const list = view.d.txs.filter((t) => t.categoryId === s.id && inPeriod(t, view.period)).sort((a, b) => (a.date < b.date ? 1 : -1))}

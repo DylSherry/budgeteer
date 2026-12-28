@@ -14,7 +14,7 @@
 <div class="page">
   <header><h1>Plan</h1></header>
   <div class="top">
-    <button class="pay" onclick={() => open({ is: 'amount', title: 'Monthly pay', hint: 'What lands in your account after tax.', value: s.plan.income, save: (c) => commit((d) => editPlan(d, view.period, (p) => { p.income = c; })) })}><span class="soft">Monthly pay</span><b>{money(s.plan.income)}</b></button>
+    <button class="pay" onclick={() => open({ is: 'pay' })}><span class="soft">{s.plan.pay ? `Take-home, from ${money(s.plan.pay.gross)}` : 'Take-home pay'}</span><b>{money(s.plan.income)}</b></button>
     <div class="bar" role="img" aria-label="Savings {share(total('save'))}%, bills {share(total('bill'))}%, everyday {share(total('everyday'))}%">{#each groups as g (g.kind)}{#if total(g.kind)}<i class="k-{g.kind}" style:width="{width(total(g.kind))}%"></i>{/if}{/each}</div>
     <div class="keys">{#each groups as g (g.kind)}<span class="k-{g.kind}"><i></i>{g.kind === 'save' ? 'Savings' : g.kind === 'bill' ? 'Bills' : 'Everyday'} {share(total(g.kind))}%</span>{/each}</div>
     <p class="rest" class:bad={s.unassigned < 0} aria-live="polite">{#if s.unassigned > 0}<b>{money(s.unassigned)}</b> still to divvy up{:else if s.unassigned < 0}<b>{money(-s.unassigned)}</b> more than your pay{:else}Every rand has a job{/if}</p>

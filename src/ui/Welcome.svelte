@@ -6,9 +6,9 @@
   import { inIosBrowser } from '../pwa';
   import { app, enter, startDemo } from '../store.svelte';
   import Icon from './Icon.svelte';
-  import Keypad from './Keypad.svelte';
+  import Pay from './Pay.svelte';
   import NewPasscode from './NewPasscode.svelte';
-  let step = $state<'hello' | 'pay' | 'cats' | 'pass' | 'restore'>('hello'), income = $state(0), payday = $state(25), passcode = $state(''), ok = $state(false), busy = $state(false), error = $state(''), text = $state(''), fileName = $state('');
+  let step = $state<'hello' | 'pay' | 'cats' | 'pass' | 'restore'>('hello'), income = $state(0), pay = $state<import('../lib/tax').Pay>(), payday = $state(25), passcode = $state(''), ok = $state(false), busy = $state(false), error = $state(''), text = $state(''), fileName = $state('');
   let chosen = $state(['Rent', 'Phone and data', 'Groceries', 'Transport', 'Eating out', 'Fun']);
   const ACCOUNTS: { name: string; type: AccountType; icon: string }[] = [{ name: 'Savings account', type: 'savings', icon: 'piggy' }, { name: 'Tax-free savings', type: 'taxfree', icon: 'shield' }, { name: 'Unit trust', type: 'investment', icon: 'growth' }];
   let accounts = $state(ACCOUNTS.map((a) => a.name));
@@ -18,7 +18,7 @@
     const now = today(), d = emptyData(now); d.payday = payday;
     d.categories = STARTERS.filter((s) => chosen.includes(s.name)).map((s) => ({ id: uid(), ...s }));
     for (const a of ACCOUNTS.filter((x) => accounts.includes(x.name))) { const id = uid(); d.accounts.push({ id, name: a.name, type: a.type, entries: [] }); d.categories.push({ id: uid(), name: a.name, icon: a.icon, kind: 'save', accountId: id }); }
-    d.plans[periodOf(now, payday).start] = { income, alloc: {} };
+    d.plans[periodOf(now, payday).start] = { income, alloc: {}, ...(pay ? { pay: $state.snapshot(pay) } : {}) };
     try { await vault.create(passcode, d); enter(d); app.tab = 'plan'; } catch { error = "Couldn't save on this phone. Check your free space, or turn off private browsing."; }
     passcode = ''; busy = false;
   }
@@ -30,7 +30,7 @@
     {#if inIosBrowser()}<p class="tip">On iPhone, first add this to your Home Screen from the Share menu and open it there. Data you enter here won't carry over.</p>{/if}
     <div class="stack"><button class="btn" onclick={() => { step = 'pay'; }}>Set up my budget</button><button class="btn quiet" onclick={startDemo}>Look around with sample data</button><button class="link mid" onclick={() => { step = 'restore'; }}>Restore a backup</button></div>
   {:else if step === 'pay'}
-    <h1>What do you get paid each month?</h1><p class="soft">After tax. You can change it later.</p><Keypad bind:value={income} label="Pay" />
+    <h1>What do you get paid each month?</h1><p class="soft">Enter your salary before tax and Budgeteer works out the rest.</p><Pay bind:income bind:pay />
     <label class="field"><span>Payday</span><select bind:value={payday}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day of the month' : n}</option>{/each}</select></label>
     <button class="btn" disabled={!income} onclick={() => { step = 'cats'; }}>Next</button><button class="btn quiet back" onclick={() => { step = 'hello'; }}>Back</button>
   {:else if step === 'cats'}

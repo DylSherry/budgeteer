@@ -7,7 +7,7 @@ export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
 export type Sheet =
   | { is: 'add'; tx?: Tx; categoryId?: string } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind }
   | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
-  | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
+  | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
   | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };
 
 export const app = $state({

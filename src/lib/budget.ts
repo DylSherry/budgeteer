@@ -1,7 +1,9 @@
 /** Budget maths. Money is always whole cents. Dates are 'YYYY-MM-DD' in local time. */
+import type { Pay } from './tax';
 export type Kind = 'bill' | 'everyday' | 'save';
 export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean }
-export interface Plan { income: number; alloc: Record<string, number> }
+/** income is take-home pay. pay is what it was worked out from, if it was entered before tax. */
+export interface Plan { income: number; pay?: Pay; alloc: Record<string, number> }
 /** 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
 export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back'; ref?: string }
 export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string }
@@ -40,7 +42,7 @@ export function planFor(d: Data, p: Period): Plan {
   return key ? d.plans[key]! : { income: 0, alloc: {} };
 }
 export function editPlan(d: Data, p: Period, change: (plan: Plan) => void) {
-  const now = planFor(d, p), plan = { income: now.income, alloc: { ...now.alloc } };
+  const now = planFor(d, p), plan: Plan = { income: now.income, alloc: { ...now.alloc }, ...(now.pay ? { pay: { ...now.pay } } : {}) };
   change(plan);
   for (const k of Object.keys(d.plans)) if (k > p.start && k <= p.end) delete d.plans[k];
   d.plans[p.start] = plan;
