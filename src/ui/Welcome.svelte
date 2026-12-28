@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Plus } from '@lucide/svelte';
-  import { emptyData, periodOf, today, uid, type AccountType } from '../lib/budget';
+  import { comingPaydays, emptyData, setFirstPay, showDate, periodOf, today, uid, type AccountType } from '../lib/budget';
   import { STARTERS } from '../lib/sample';
   import * as vault from '../lib/vault';
   import { inIosBrowser } from '../pwa';
@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import Pay from './Pay.svelte';
   import NewPasscode from './NewPasscode.svelte';
-  let step = $state<'hello' | 'pay' | 'cats' | 'pass' | 'restore'>('hello'), income = $state(0), pay = $state<import('../lib/tax').Pay>(), payday = $state(25), passcode = $state(''), ok = $state(false), busy = $state(false), error = $state(''), text = $state(''), fileName = $state('');
+  let step = $state<'hello' | 'pay' | 'cats' | 'pass' | 'restore'>('hello'), income = $state(0), pay = $state<import('../lib/tax').Pay>(), payday = $state(25), first = $state(''), passcode = $state(''), ok = $state(false), busy = $state(false), error = $state(''), text = $state(''), fileName = $state('');
   let chosen = $state(['Rent', 'Phone and data', 'Groceries', 'Transport', 'Eating out', 'Fun']);
   const ACCOUNTS: { name: string; type: AccountType; icon: string }[] = [{ name: 'Savings account', type: 'savings', icon: 'piggy' }, { name: 'Tax-free savings', type: 'taxfree', icon: 'shield' }, { name: 'Unit trust', type: 'investment', icon: 'growth' }];
   let accounts = $state(ACCOUNTS.map((a) => a.name));
@@ -19,6 +19,7 @@
     d.categories = STARTERS.filter((s) => chosen.includes(s.name)).map((s) => ({ id: uid(), ...s }));
     for (const a of ACCOUNTS.filter((x) => accounts.includes(x.name))) { const id = uid(); d.accounts.push({ id, name: a.name, type: a.type, entries: [] }); d.categories.push({ id: uid(), name: a.name, icon: a.icon, kind: 'save', accountId: id }); }
     d.plans[periodOf(now, payday).start] = { income, alloc: {}, ...(pay ? { pay: $state.snapshot(pay) } : {}) };
+    if (first) setFirstPay(d, comingPaydays(payday, now).find((x) => x.slice(0, 7) === first)!, now);
     try { await vault.create(passcode, d); enter(d); app.tab = 'plan'; } catch { error = "Couldn't save on this phone. Check your free space, or turn off private browsing."; }
     passcode = ''; busy = false;
   }
@@ -31,7 +32,8 @@
     <div class="stack"><button class="btn" onclick={() => { step = 'pay'; }}>Set up my budget</button><button class="btn quiet" onclick={startDemo}>Look around with sample data</button><button class="link mid" onclick={() => { step = 'restore'; }}>Restore a backup</button></div>
   {:else if step === 'pay'}
     <h1>What do you get paid each month?</h1><p class="soft">Enter your salary before tax and Budgeteer works out the rest.</p><Pay bind:income bind:pay />
-    <label class="field"><span>Payday</span><select bind:value={payday}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day of the month' : n}</option>{/each}</select></label>
+    <label class="field"><span>Payday</span><select bind:value={payday} onchange={() => { first = ''; }}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day of the month' : n}</option>{/each}</select></label>
+    <label class="field"><span>First payday</span><select bind:value={first}><option value="">I already get paid</option>{#each comingPaydays(payday, today()) as p (p)}<option value={p.slice(0, 7)}>{showDate(p, { day: 'numeric', month: 'long' })}</option>{/each}</select></label>
     <button class="btn" disabled={!income} onclick={() => { step = 'cats'; }}>Next</button><button class="btn quiet back" onclick={() => { step = 'hello'; }}>Back</button>
   {:else if step === 'cats'}
     <h1>Where does it go?</h1><p class="soft">Tap what applies. You can add your own later.</p>

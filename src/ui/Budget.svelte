@@ -22,8 +22,9 @@
   </header>
   <section class="hero"><p class="soft">{s.daysLeft ? 'Left for everyday spending' : 'Left over at the end'}</p><p class="big" class:bad={s.left < 0}>{rands(s.left)}</p><Runway />{#if s.back > 0}<p class="soft" style:margin-top="8px">Includes {money(s.back)} taken from savings</p>{/if}</section>
 
+  {#if view.waiting && !s.plan.income}<button class="note" onclick={() => { app.tab = 'plan'; }}><span>What do you have to live on until your first pay?</span><b>Add it</b></button>{/if}
   {#if s.unassigned && view.isNow && s.plan.income}
-    <button class="note" class:over={s.unassigned < 0} onclick={() => { app.tab = 'plan'; }}><span>{s.unassigned > 0 ? `${rands(s.unassigned)} of your pay has no job yet` : `Your plan is ${rands(-s.unassigned)} more than your pay`}</span><b>Open plan</b></button>
+    <button class="note" class:over={s.unassigned < 0} onclick={() => { app.tab = 'plan'; }}><span>{s.unassigned > 0 ? `${rands(s.unassigned)} ${view.waiting ? 'of your money' : 'of your pay'} has no job yet` : `Your plan is ${rands(-s.unassigned)} more than ${view.waiting ? 'you have' : 'your pay'}`}</span><b>Open plan</b></button>
   {/if}
   {#if s.uncategorised}<button class="note" onclick={() => { app.tab = 'spending'; }}><span>{money(s.uncategorised)} spent without a category</span><b>Sort it</b></button>{/if}
   {#if stale}<button class="note" onclick={() => open({ is: 'settings' })}><span>{view.d.lastBackup ? 'Your last backup is over a month old' : 'You have no backup yet'}</span><b>Back up</b></button>{/if}

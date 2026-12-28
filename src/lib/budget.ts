@@ -11,6 +11,8 @@ export type AccountType = 'spending' | 'savings' | 'taxfree' | 'investment';
 export interface Account { id: string; name: string; type: AccountType; entries: Entry[] }
 export interface Data {
   v: 1; payday: number; lockMinutes: number; lastBackup: string | null; created: string;
+  /** Set when the first pay is still coming: money has to last from this date to payday in that month ('2027-01'). */
+  first?: { from: string; month: string };
   categories: Category[]; plans: Record<string, Plan>; txs: Tx[]; accounts: Account[]; rules: Record<string, string>;
 }
 export interface Period { start: string; end: string; days: number }
@@ -35,6 +37,24 @@ export function periodOf(date: string, payday: number): Period {
   return { start, end: addDays(next, -1), days: dayDiff(start, next) };
 }
 
+/** The day of the first pay, when one was set. */
+export const firstPay = (d: Pick<Data, 'payday' | 'first'>) => { if (!d.first) return null; const [y, m] = d.first.month.split('-').map(Number) as [number, number]; return paydayIn(y, m - 1, d.payday); };
+/** The period that holds a date, with the wait for a first pay as one long stretch. */
+export function periodAt(d: Pick<Data, 'payday' | 'first'>, date: string): Period {
+  const p = periodOf(date, d.payday), pay = firstPay(d), from = d.first?.from;
+  if (!pay || !from || date >= pay || from >= pay) return p;
+  if (date >= from) return { start: from, end: addDays(pay, -1), days: dayDiff(from, pay) };
+  if (p.end < from) return p;
+  return { start: p.start, end: addDays(from, -1), days: dayDiff(p.start, from) };
+}
+export const isWaiting = (d: Pick<Data, 'payday' | 'first'>, now: string) => { const pay = firstPay(d); return !!pay && now < pay; };
+/** The next few paydays, for choosing the first one. */
+export function comingPaydays(payday: number, now: string, n = 3): string[] {
+  const out: string[] = []; let at = now;
+  while (out.length < n) { at = addDays(periodOf(at, payday).end, 1); out.push(at); }
+  return out;
+}
+
 /** The plan in force for a period: its own, or the latest one before it. Old months keep the plan they had. */
 export function planFor(d: Data, p: Period): Plan {
   const keys = Object.keys(d.plans).sort();
@@ -46,6 +66,26 @@ export function editPlan(d: Data, p: Period, change: (plan: Plan) => void) {
   change(plan);
   for (const k of Object.keys(d.plans)) if (k > p.start && k <= p.end) delete d.plans[k];
   d.plans[p.start] = plan;
+}
+
+const copyPlan = (p: Plan): Plan => ({ income: p.income, alloc: { ...p.alloc }, ...(p.pay ? { pay: { ...p.pay } } : {}) });
+/** Sets or clears the first payday. The salary plan waits for that day, and until then there's a plan for the money at hand. */
+export function setFirstPay(d: Data, date: string | null, now: string) {
+  const waiting = isWaiting(d, now), current = periodAt(d, now), hand = waiting ? copyPlan(planFor(d, current)) : { income: 0, alloc: {} };
+  const salary = copyPlan(planFor(d, waiting ? periodAt(d, firstPay(d)!) : current));
+  const from = waiting ? d.first!.from : current.start > d.created ? current.start : d.created;
+  for (const k of Object.keys(d.plans)) if (k >= from) delete d.plans[k];
+  if (date) { d.first = { from, month: date.slice(0, 7) }; d.plans[from] = hand; d.plans[date] = salary; }
+  else { delete d.first; d.plans[periodAt(d, now).start] = salary; }
+}
+export function setPayday(d: Data, payday: number, now: string) {
+  if (!isWaiting(d, now)) { d.payday = payday; return; }
+  const next = { payday, first: d.first! }, hand = copyPlan(planFor(d, periodAt(d, now))), salary = copyPlan(planFor(d, periodAt(d, firstPay(d)!)));
+  const from = d.first!.from;
+  // Moving payday earlier can put this month's in the past; the first pay is then the one after it.
+  const pay = firstPay(next)! > now ? firstPay(next)! : comingPaydays(payday, now, 1)[0]!;
+  for (const k of Object.keys(d.plans)) if (k >= from) delete d.plans[k];
+  d.payday = payday; d.first = { from, month: pay.slice(0, 7) }; d.plans[from] = hand; d.plans[pay] = salary;
 }
 
 export const inPeriod = (t: { date: string }, p: Period) => t.date >= p.start && t.date <= p.end;

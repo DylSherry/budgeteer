@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Minus, Plus } from '@lucide/svelte';
-  import { editPlan, money, type Kind } from '../lib/budget';
+  import { onDestroy, untrack } from 'svelte';
+  import { addDays, editPlan, money, showDate, type Kind } from '../lib/budget';
   import { app, commit, open, view } from '../store.svelte';
   import Icon from './Icon.svelte';
   const s = $derived(view.sum), lines = $derived(s.lines.filter((l) => !l.cat.archived));
@@ -9,15 +10,19 @@
   const width = (c: number) => (c / Math.max(1, s.plan.income, s.planned)) * 100, share = (c: number) => (s.plan.income ? Math.round((c / s.plan.income) * 100) : 0);
   const set = (id: string, c: number) => commit((d) => editPlan(d, view.period, (p) => { p.alloc[id] = Math.max(0, c); }));
   const STEP = 5000;
-  $effect(() => { if (!view.isNow) app.viewing = app.now; });
+  untrack(() => { app.viewing = app.now; });
+  onDestroy(() => { app.viewing = app.now; });
+  const next = $derived(addDays(view.current.end, 1)), pay = $derived(showDate(next));
+  const editHand = () => open({ is: 'amount', title: `Money until ${pay}`, hint: 'What you have to live on until your first pay.', value: s.plan.income, save: (c) => commit((d) => editPlan(d, view.period, (p) => { p.income = c; delete p.pay; })) });
 </script>
 <div class="page">
   <header><h1>Plan</h1></header>
+  <div class="seg" role="group" aria-label="Which plan"><button aria-pressed={view.isNow} onclick={() => { app.viewing = app.now; }}>Until {pay}</button><button aria-pressed={!view.isNow} onclick={() => { app.viewing = next; }}>From {pay}</button></div>
   <div class="top">
-    <button class="pay" onclick={() => open({ is: 'pay' })}><span class="soft">{s.plan.pay ? `Take-home, from ${money(s.plan.pay.gross)}` : 'Take-home pay'}</span><b>{money(s.plan.income)}</b></button>
+    <button class="pay" onclick={() => (view.waiting ? editHand() : open({ is: 'pay' }))}><span class="soft">{view.waiting ? `Money until ${pay}` : s.plan.pay ? `Take-home, from ${money(s.plan.pay.gross)}` : 'Take-home pay'}</span><b>{money(s.plan.income)}</b></button>
     <div class="bar" role="img" aria-label="Savings {share(total('save'))}%, bills {share(total('bill'))}%, everyday {share(total('everyday'))}%">{#each groups as g (g.kind)}{#if total(g.kind)}<i class="k-{g.kind}" style:width="{width(total(g.kind))}%"></i>{/if}{/each}</div>
     <div class="keys">{#each groups as g (g.kind)}<span class="k-{g.kind}"><i></i>{g.kind === 'save' ? 'Savings' : g.kind === 'bill' ? 'Bills' : 'Everyday'} {share(total(g.kind))}%</span>{/each}</div>
-    <p class="rest" class:bad={s.unassigned < 0} aria-live="polite">{#if s.unassigned > 0}<b>{money(s.unassigned)}</b> still to divvy up{:else if s.unassigned < 0}<b>{money(-s.unassigned)}</b> more than your pay{:else}Every rand has a job{/if}</p>
+    <p class="rest" class:bad={s.unassigned < 0} aria-live="polite">{#if s.unassigned > 0}<b>{money(s.unassigned)}</b> still to divvy up{:else if s.unassigned < 0}<b>{money(-s.unassigned)}</b> more than you have{:else}Every rand has a job{/if}</p>
   </div>
   {#each groups as g (g.kind)}
     <div class="sect"><h2>{g.title}</h2><span>{money(total(g.kind))}</span></div>

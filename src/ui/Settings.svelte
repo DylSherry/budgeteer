@@ -1,11 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { showDate, today } from '../lib/budget';
+  import { comingPaydays, editPlan, firstPay, isWaiting, setFirstPay, setPayday, showDate, today } from '../lib/budget';
   import * as vault from '../lib/vault';
   import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
   import { app, close, commit, leaveDemo, lockNow, open, saved, start, toast, view } from '../store.svelte';
   const FIREFOX = /firefox/i.test(navigator.userAgent), SWITCH = `${FIREFOX ? 'Firefox' : 'This browser'} can't open encrypted data with a fingerprint on this phone. Chrome or Samsung Internet should. To move, save a backup here and restore it there.`;
   let canBio = $state(false), bio = $state(vault.isBioOn()), busy = $state(''), update = $state<string | null>(null);
+  const waiting = $derived(!!app.data && isWaiting(app.data, app.now)), paydays = $derived(app.data ? comingPaydays(app.data.payday, app.now) : []);
+  function chooseFirst(date: string) {
+    commit((d) => setFirstPay(d, date || null, app.now));
+    if (date) open({ is: 'amount', title: `Money until ${showDate(date)}`, hint: 'What you have to live on until your first pay.', value: view.sum.plan.income, save: (c) => commit((d) => editPlan(d, view.period, (p) => { p.income = c; delete p.pay; })) });
+  }
   onMount(async () => { canBio = await vault.bioAvailable(); });
   const run = async (what: string, f: () => Promise<void>) => { if (busy) return; busy = what; try { await f(); } catch (e) { const x = e as Error; if (x.name !== 'AbortError') toast(x.name === 'NotAllowedError' ? 'Cancelled.' : x.message); } busy = ''; };
   let bioNote = $state('');
@@ -32,7 +37,8 @@
   <p>You're looking at sample data. Security and backup settings appear once you set up your own budget.</p><button class="btn" style:margin="16px 0 28px" onclick={leaveDemo}>Set up my budget</button>
 {:else}
   <h3>Budget</h3>
-  <label class="set"><span>Payday<small>Your budget starts over on this day</small></span><select value={view.d.payday} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.payday = n; }); }}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day' : n}</option>{/each}</select></label>
+  <label class="set"><span>Payday<small>Your budget starts over on this day</small></span><select value={view.d.payday} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => setPayday(d, n, app.now)); }}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day' : n}</option>{/each}</select></label>
+  <label class="set"><span>First payday<small>If you haven't been paid yet</small></span><select value={waiting ? firstPay(view.d) : ''} onchange={(e) => chooseFirst(e.currentTarget.value)}><option value="">Already paid</option>{#each paydays as p (p)}<option value={p}>{showDate(p)}</option>{/each}</select></label>
   <h3>Security</h3>
   {#if canBio || bio}<button class="set" role="switch" aria-checked={bio} disabled={!!busy} onclick={toggleBio}><span>Fingerprint unlock<small>{busy === 'bio' ? 'Waiting for your phone…' : 'Your passcode always works too'}</small></span><i class="sw" class:on={bio}></i></button>{#if bioNote}<p class="err" role="alert" style:margin-top="12px">{bioNote}</p>{/if}{/if}
   <label class="set"><span>Lock after</span><select value={view.d.lockMinutes} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.lockMinutes = n; }); }}>{#each [1, 2, 5, 15] as n (n)}<option value={n}>{n} {n === 1 ? 'minute' : 'minutes'}</option>{/each}</select></label>

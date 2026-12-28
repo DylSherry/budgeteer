@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FileText } from '@lucide/svelte';
-  import { inPeriod, money, periodOf, putTx, removeTx, showDate, uid } from '../lib/budget';
+  import { inPeriod, money, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
   import { merchant, NeedsPassword, parseCsv, parsePdf, review, type Review } from '../lib/statement';
   import { app, close, commit, view } from '../store.svelte';
   let rows = $state<Review[]>([]), busy = $state(false), error = $state(''), file = $state<File | null>(null), locked = $state(false), password = $state(''), replace = $state(true);
@@ -19,7 +19,7 @@
   const picked = $derived(rows.filter((r) => r.include)), WHY = { imported: 'Already imported', added: 'Looks already added', in: 'Money in', '': '' };
   const cats = $derived(view.d.categories.filter((c) => !c.archived));
   // Totals typed in by hand for the same month and category would count the same money twice.
-  const totals = $derived.by(() => { const keys = new Set(picked.map((r) => `${periodOf(r.date, view.d.payday).start}|${r.categoryId}`)); return view.d.txs.filter((t) => t.source === 'total' && keys.has(`${periodOf(t.date, view.d.payday).start}|${t.categoryId}`)); });
+  const totals = $derived.by(() => { const keys = new Set(picked.map((r) => `${periodAt(view.d, r.date).start}|${r.categoryId}`)); return view.d.txs.filter((t) => t.source === 'total' && keys.has(`${periodAt(view.d, t.date).start}|${t.categoryId}`)); });
   const sorted = $derived(rows.map((r, i) => ({ r, i })).sort((a, b) => +!!a.r.why - +!!b.r.why || (a.r.date < b.r.date ? 1 : -1)));
   function choose(r: Review, id: string) { r.categoryId = id || null; const m = merchant(r.desc); if (m) for (const o of rows) if (!o.categoryId && merchant(o.desc) === m) o.categoryId = r.categoryId; }
   function add() {
