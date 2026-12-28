@@ -1,11 +1,14 @@
 /** Budget maths. Money is always whole cents. Dates are 'YYYY-MM-DD' in local time. */
 import type { Pay } from './tax';
-export type Kind = 'bill' | 'everyday' | 'save';
-export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean }
+/** Goals and yearly expenses each have a pot that fills up month by month. */
+export type Kind = 'bill' | 'yearly' | 'everyday' | 'save' | 'goal';
+export const hasPot = (c?: { kind: Kind }) => c?.kind === 'goal' || c?.kind === 'yearly';
+export interface Fund { target: number; by?: string; yearly?: boolean; start: number }
+export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean; fund?: Fund }
 /** income is take-home pay. pay is what it was worked out from, if it was entered before tax. */
 export interface Plan { income: number; pay?: Pay; alloc: Record<string, number> }
-/** 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
-export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back'; ref?: string }
+/** 'put' and 'tick' fill a goal, and 'use' spends what's in it, so it doesn't count against the month. 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
+export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back' | 'put' | 'use'; ref?: string }
 export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string }
 export type AccountType = 'spending' | 'savings' | 'taxfree' | 'investment';
 export interface Account { id: string; name: string; type: AccountType; entries: Entry[] }
@@ -94,7 +97,7 @@ export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigne
 export function summarise(d: Data, p: Period, now: string): Summary {
   const plan = planFor(d, p), spent = new Map<string | null, number>();
   let back = 0;
-  for (const t of d.txs) if (inPeriod(t, p)) if (t.source === 'back') back -= t.amount; else spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
+  for (const t of d.txs) if (inPeriod(t, p)) if (t.source === 'back') back -= t.amount; else if (t.source !== 'use') spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
   const lines = d.categories.filter((c) => !c.archived || spent.get(c.id)).map((cat) => {
     const alloc = plan.alloc[cat.id] ?? 0, s = spent.get(cat.id) ?? 0;
     return { cat, alloc, spent: s, left: alloc - s };
@@ -132,9 +135,40 @@ export function putTx(d: Data, t: Tx) {
   const i = d.txs.findIndex((x) => x.id === t.id);
   if (i < 0) d.txs.push(t); else d.txs[i] = t;
   const accountId = d.categories.find((c) => c.id === t.categoryId)?.accountId;
-  d.accounts.find((a) => a.id === accountId)?.entries.push({ id: uid(), date: t.date, kind: 'in', amount: t.amount, txId: t.id });
+  d.accounts.find((a) => a.id === accountId)?.entries.push({ id: uid(), date: t.date, kind: 'in', amount: t.source === 'use' ? -t.amount : t.amount, txId: t.id });
 }
-export function removeTx(d: Data, id: string) { dropEntry(d, id); d.txs = d.txs.filter((t) => t.id !== id); }
+
+/** What's in a goal's pot, optionally only up to a date. */
+export function inPot(d: Data, c: Category, before?: string): number {
+  return (c.fund?.start ?? 0) + d.txs.reduce((n, t) => (t.categoryId !== c.id || (before && t.date >= before) ? n : t.source === 'use' ? n - t.amount : n + t.amount), 0);
+}
+/** What to put away each month, counting from a period, to have it all by the due date. */
+export function monthlyNeed(d: Data, c: Category, p: Period): number | null {
+  if (!c.fund?.by) return null;
+  let n = 1; for (let q = periodAt(d, addDays(p.end, 1)); q.start <= c.fund.by && n < 600; q = periodAt(d, addDays(q.end, 1))) n++;
+  return Math.max(0, Math.ceil((c.fund.target - inPot(d, c, p.start)) / n / 100) * 100);
+}
+const shortId = (id: string) => `short:${id}`;
+/** Spends from a goal's pot. Anything the pot can't cover comes out of this month's money. Returns that part. */
+export function payFrom(d: Data, t: Tx): number {
+  const old = d.txs.some((x) => x.id === t.id);
+  removeTx(d, t.id);
+  const c = d.categories.find((x) => x.id === t.categoryId)!, short = Math.max(0, t.amount - Math.max(0, inPot(d, c)));
+  if (short) putTx(d, { id: uid(), date: t.date, amount: short, categoryId: c.id, note: 'Added to cover it', source: 'put', ref: shortId(t.id) });
+  putTx(d, { ...t, source: 'use' });
+  // Paying a yearly cost close to its date moves it on to next year.
+  if (!old && c.fund?.yearly && c.fund.by && t.amount >= c.fund.target * 0.9 && dayDiff(t.date, c.fund.by) < 200) { const [y, m, day] = parts(c.fund.by); c.fund.by = iso(y + 1, m - 1, m === 2 && day === 29 ? 28 : day); }
+  return short;
+}
+/** Money that left for good, without transfers to savings and goals. */
+export function spentOf(d: Data, txs: Tx[]): number {
+  const pots = new Set(d.categories.filter((c) => c.kind === 'save' || hasPot(c)).map((c) => c.id));
+  return txs.reduce((n, t) => (t.categoryId && pots.has(t.categoryId) && t.source !== 'use' ? n : n + t.amount), 0);
+}
+export function removeTx(d: Data, id: string) {
+  for (const t of d.txs) if (t.id === id || t.ref === shortId(id)) dropEntry(d, t.id);
+  d.txs = d.txs.filter((t) => t.id !== id && t.ref !== shortId(id));
+}
 function dropEntry(d: Data, txId: string) { for (const a of d.accounts) if (a.entries.some((e) => e.txId === txId)) a.entries = a.entries.filter((e) => e.txId !== txId); }
 
 const clampTo = (date: string, p: Period) => (date < p.start ? p.start : date > p.end ? p.end : date);

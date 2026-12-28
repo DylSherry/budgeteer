@@ -71,6 +71,22 @@ describe('budget', () => {
     B.setPayday(d, 31, now); B.setFirstPay(d, '2027-02-28', now); expect(B.planFor(d, B.periodAt(d, now)).income).toBe(340000); expect(B.periodAt(d, now).end).toBe('2027-02-27');
     B.setFirstPay(d, null, now); expect(B.planFor(d, B.periodAt(d, now)).income).toBe(2000000); expect(d.first).toBeUndefined();
   });
+  it('fills a yearly pot, pays from it, and moves on a year', () => {
+    const d = make(), c: B.Category = { id: 'club', name: 'Club', icon: 'hockey', kind: 'yearly', accountId: 'a', fund: { target: 180000, by: '2027-03-01', yearly: true, start: 30000 } };
+    d.categories.push(c); expect(B.monthlyNeed(d, c, p)).toBe(50000); // paydays 25 Dec, 25 Jan, 25 Feb
+    B.editPlan(d, p, (x) => { x.alloc.club = 50000; }); const before = B.summarise(d, p, now).left;
+    B.toggleDone(d, 'club', p, now); expect(B.inPot(d, c)).toBe(80000); expect(B.worth(d.accounts[0]!)).toBe(150000); expect(B.monthlyNeed(d, c, p)).toBe(50000);
+    expect(B.payFrom(d, { id: 'pay', date: now, amount: 180000, categoryId: 'club', note: '', source: 'use' })).toBe(100000);
+    expect(B.inPot(d, c)).toBe(0); expect(c.fund!.by).toBe('2028-03-01'); expect(B.worth(d.accounts[0]!)).toBe(70000);
+    expect(B.summarise(d, p, now).left).toBe(before - 100000); // only the part the pot couldn't cover
+    expect(B.spentOf(d, d.txs)).toBe(180000);
+    B.removeTx(d, 'pay'); expect(B.inPot(d, c)).toBe(80000); expect(B.summarise(d, p, now).left).toBe(before);
+  });
+  it('spending from a full pot leaves the month alone', () => {
+    const d = make(); d.categories.push({ id: 'trip', name: 'Trip', icon: 'travel', kind: 'goal', fund: { target: 500000, start: 400000 } });
+    const before = B.summarise(d, p, now).left; expect(B.payFrom(d, { id: 'x', date: now, amount: 150000, categoryId: 'trip', note: '', source: 'use' })).toBe(0);
+    expect(B.summarise(d, p, now).left).toBe(before); expect(B.inPot(d, d.categories.at(-1)!)).toBe(250000); expect(B.monthlyNeed(d, d.categories.at(-1)!, p)).toBeNull();
+  });
   it('formats money', () => { expect(B.money(123456789).replace(/\u00a0/g, ' ')).toBe('R 1 234 567.89'); expect(B.money(-5000).replace(/\u00a0/g, ' ')).toBe('−R 50'); });
   it('makes sample data that balances on any day', () => { for (let i = 0; i < 40; i++) { const t = B.addDays('2026-12-28', i), d = sample(t); expect(B.isData(d)).toBe(true); expect(B.summarise(d, B.periodOf(t, d.payday), t).unassigned).toBeGreaterThanOrEqual(0); } });
 });

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { FileText } from '@lucide/svelte';
-  import { inPeriod, money, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
+  import { hasPot, inPeriod, money, payFrom, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
   import { merchant, NeedsPassword, parseCsv, parsePdf, review, type Review } from '../lib/statement';
-  import { app, close, commit, view } from '../store.svelte';
+  import { app, close, commit, open, view } from '../store.svelte';
   let rows = $state<Review[]>([]), busy = $state(false), error = $state(''), file = $state<File | null>(null), locked = $state(false), password = $state(''), replace = $state(true);
   async function read() {
     if (!file) return; busy = true; error = '';
@@ -21,12 +21,13 @@
   // Totals typed in by hand for the same month and category would count the same money twice.
   const totals = $derived.by(() => { const keys = new Set(picked.map((r) => `${periodAt(view.d, r.date).start}|${r.categoryId}`)); return view.d.txs.filter((t) => t.source === 'total' && keys.has(`${periodAt(view.d, t.date).start}|${t.categoryId}`)); });
   const sorted = $derived(rows.map((r, i) => ({ r, i })).sort((a, b) => +!!a.r.why - +!!b.r.why || (a.r.date < b.r.date ? 1 : -1)));
+  const NEW = '+new';
   function choose(r: Review, id: string) { r.categoryId = id || null; const m = merchant(r.desc); if (m) for (const o of rows) if (!o.categoryId && merchant(o.desc) === m) o.categoryId = r.categoryId; }
   function add() {
     const list = $state.snapshot(picked), old = replace ? totals.map((t) => t.id) : [];
     close(() => commit((d) => {
       old.forEach((id) => removeTx(d, id));
-      for (const r of list) { putTx(d, { id: uid(), date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc.slice(0, 80), source: r.amount < 0 && d.categories.find((c) => c.id === r.categoryId)?.kind === 'save' ? 'back' : 'import', ref: r.ref }); const m = merchant(r.desc); if (r.categoryId && m) d.rules[m] = r.categoryId; }
+      for (const r of list) { const goal = r.amount > 0 && hasPot(d.categories.find((c) => c.id === r.categoryId)); (goal ? payFrom : putTx)(d, { id: uid(), date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc.slice(0, 80), source: r.amount < 0 && d.categories.find((c) => c.id === r.categoryId)?.kind === 'save' ? 'back' : 'import', ref: r.ref }); const m = merchant(r.desc); if (r.categoryId && m) d.rules[m] = r.categoryId; }
       if (list.length && !list.some((r) => inPeriod(r, view.period))) app.viewing = list[0]!.date;
       app.tab = 'spending';
     }, `${list.length} added`));
@@ -41,7 +42,7 @@
   <p class="soft">{rows.length} found. Budgeteer remembers the category you choose for each shop.</p>
   <div class="rows">
     {#each sorted as { r, i } (i)}
-      <div class="item" class:off={!r.include}><input type="checkbox" aria-label="Include {r.desc}" bind:checked={r.include} /><div class="mid"><div class="top"><b>{r.desc}</b><span>{r.amount < 0 ? '+' : ''}{money(Math.abs(r.amount), true)}</span></div><div class="low"><small>{showDate(r.date)}{r.why ? `, ${WHY[r.why].toLowerCase()}` : ''}</small>{#if r.include}<select aria-label="Category for {r.desc}" class:none={!r.categoryId} value={r.categoryId ?? ''} onchange={(e) => choose(r, e.currentTarget.value)}><option value="">Choose category</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>{/if}</div></div></div>
+      <div class="item" class:off={!r.include}><input type="checkbox" aria-label="Include {r.desc}" bind:checked={r.include} /><div class="mid"><div class="top"><b>{r.desc}</b><span>{r.amount < 0 ? '+' : ''}{money(Math.abs(r.amount), true)}</span></div><div class="low"><small>{showDate(r.date)}{r.why ? `, ${WHY[r.why].toLowerCase()}` : ''}</small>{#if r.include}<select aria-label="Category for {r.desc}" class:none={!r.categoryId} value={r.categoryId ?? ''} onchange={(e) => { if (e.currentTarget.value === NEW) { e.currentTarget.value = r.categoryId ?? ''; open({ is: 'editCategory', made: (id) => choose(r, id) }); } else choose(r, e.currentTarget.value); }}><option value="">Choose category</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}<option value={NEW}>+ New category</option></select>{/if}</div></div></div>
     {/each}
   </div>
   <div class="foot">{#if totals.length}<label class="rep"><input type="checkbox" bind:checked={replace} /> Replace the totals you typed in, so nothing counts twice</label>{/if}<button class="btn" disabled={!picked.length} onclick={add}>Add {picked.length}, {money(picked.reduce((n, r) => n + r.amount, 0))}</button></div>

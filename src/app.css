@@ -3,7 +3,7 @@
   --bg: light-dark(#EDF1EF, #0F1614); --card: light-dark(#FFFFFF, #17201D); --sunk: light-dark(#E1E8E5, #222D29); --line: light-dark(#E3E9E6, #26312D);
   --ink: light-dark(#14211D, #EAF1EE); --soft: light-dark(#566862, #9DB0A9);
   --brand: light-dark(#0B5D46, #6FD3AE); --on-brand: light-dark(#FFFFFF, #06231A); --tint: light-dark(#D8EAE3, #1C3A30);
-  --bill: light-dark(#2F6FB3, #4B8AD0); --everyday: light-dark(#0B8A62, #1F9E73); --save: light-dark(#C77D0A, #C98420);
+  --bill: light-dark(#2F6FB3, #4B8AD0); --everyday: light-dark(#0B8A62, #1F9E73); --save: light-dark(#C77D0A, #C98420); --goal: light-dark(#A8468F, #C265AB);
   --bad: light-dark(#B3301F, #FF8D7B); --warn: light-dark(#8A5300, #F0B45A);
   --ease: cubic-bezier(.2, .8, .2, 1);
   font: 400 16px/1.4 'Hanken Grotesk Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums;
@@ -28,7 +28,7 @@ button.row:active { background: var(--sunk); }
 .row small, .soft { color: var(--soft); font-size: 14px; } .row .num { font-weight: 600; white-space: nowrap; text-align: right; }
 .row .num small { display: block; font-weight: 400; }
 .ico { width: 36px; height: 36px; flex: none; border-radius: 11px; display: grid; place-items: center; color: var(--k, var(--soft)); background: color-mix(in srgb, var(--k, var(--soft)) 13%, transparent); }
-.k-bill { --k: var(--bill); } .k-everyday { --k: var(--everyday); } .k-save { --k: var(--save); }
+.k-bill, .k-yearly { --k: var(--bill); } .k-everyday { --k: var(--everyday); } .k-save { --k: var(--save); } .k-goal { --k: var(--goal); }
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 20px; border-radius: 14px; font-weight: 600; background: var(--brand); color: var(--on-brand); transition: transform .15s var(--ease), opacity .15s; }
 .btn:active { transform: scale(.98); } .btn:disabled { opacity: .4; } .btn.quiet { background: var(--sunk); color: var(--ink); } .btn.bad { background: none; color: var(--bad); }
 .link { color: var(--brand); font-weight: 600; min-height: 44px; padding: 0 4px; display: inline-flex; align-items: center; gap: 6px; }

@@ -1,17 +1,18 @@
 <script lang="ts">
   import { Check, ChevronLeft, ChevronRight, Settings, TriangleAlert } from '@lucide/svelte';
-  import { addDays, dayDiff, money, pace, rands, showDate, toggleDone, type Line } from '../lib/budget';
+  import { addDays, dayDiff, hasPot, inPot, money, pace, rands, showDate, toggleDone, type Line } from '../lib/budget';
   import { app, commit, open, view } from '../store.svelte';
   import Icon from './Icon.svelte';
   import Runway from './Runway.svelte';
   const p = $derived(view.period), s = $derived(view.sum);
-  const of = (k: string) => s.lines.filter((l) => l.cat.kind === k && (l.alloc || l.spent));
-  const groups = $derived([{ kind: 'save', title: 'Move to savings', lines: of('save'), done: 'Moved' }, { kind: 'bill', title: 'Bills', lines: of('bill'), done: 'Paid' }]);
+  const of = (k: string) => s.lines.filter((l) => l.cat.kind === k && (l.alloc || l.spent || (hasPot(l.cat) && !l.cat.archived)));
+  const groups = $derived([{ kind: 'save', title: 'Move to savings', lines: of('save'), done: 'Moved' }, { kind: 'goal', title: 'Goals', lines: of('goal'), done: 'Set aside' }, { kind: 'bill', title: 'Bills', lines: of('bill'), done: 'Paid' }, { kind: 'yearly', title: 'Yearly expenses', lines: of('yearly'), done: 'Set aside' }]);
   const everyday = $derived(of('everyday')), mark = $derived(s.daysLeft && s.elapsed ? (s.elapsed + 1) / p.days * 100 : null);
   const oldest = $derived(view.d.txs.reduce((m, t) => (t.date < m ? t.date : m), app.now));
   const stale = $derived(!app.demo && dayDiff(view.d.lastBackup ?? view.d.created, app.now) >= 30);
   const word = (l: Line) => { const x = pace(l, s, p); return x === 'over' ? `${money(-l.left)} over` : `${rands(l.left)} left`; };
-  function tick(l: Line) { let ok = true; const done = l.left <= 0; commit((d) => { ok = toggleDone(d, l.cat.id, p, app.now); }, `${l.cat.name} ${done ? 'unticked' : l.cat.kind === 'save' ? 'moved' : 'paid'}`); if (!ok) { app.toast = null; open({ is: 'category', id: l.cat.id }); } }
+  const due = (l: Line) => !!l.cat.fund?.by && view.isNow && dayDiff(app.now, l.cat.fund.by) <= 30;
+  function tick(l: Line) { let ok = true; const done = l.left <= 0; commit((d) => { ok = toggleDone(d, l.cat.id, p, app.now); }, `${l.cat.name} ${done ? 'unticked' : l.cat.kind === 'save' ? 'moved' : hasPot(l.cat) ? 'set aside' : 'paid'}`); if (!ok) { app.toast = null; open({ is: 'category', id: l.cat.id }); } }
 </script>
 <div class="page">
   <header>
@@ -42,11 +43,11 @@
   </div>
 
   {#each groups as g (g.kind)}{#if g.lines.length}
-    <div class="sect"><h2>{g.title}</h2><span>{g.lines.filter((l) => l.left <= 0).length} of {g.lines.length} done</span></div>
+    <div class="sect"><h2>{g.title}</h2>{#if g.lines.some((l) => l.alloc)}<span>{g.lines.filter((l) => l.alloc && l.left <= 0).length} of {g.lines.filter((l) => l.alloc).length} done</span>{/if}</div>
     <div class="list">
       {#each g.lines as l (l.cat.id)}{@const done = l.left <= 0}
-        <div class="row k-{g.kind}"><button class="open" onclick={() => open({ is: 'category', id: l.cat.id })}><span class="ico"><Icon name={l.cat.icon} /></span><span class="mid"><b>{l.cat.name}</b><small>{done ? g.done : l.spent > 0 ? `${money(l.spent)} so far` : 'To do'}</small></span><span class="num">{money(l.alloc || l.spent)}</span></button>
-          <button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {g.done.toLowerCase()}" onclick={() => tick(l)}><span><Check size={17} strokeWidth={3} /></span></button></div>
+        <div class="row k-{g.kind}"><button class="open" onclick={() => open({ is: 'category', id: l.cat.id })}><span class="ico"><Icon name={l.cat.icon} /></span><span class="mid"><b>{l.cat.name}</b><small class:warn={due(l)}>{l.cat.fund ? `${rands(inPot(view.d, l.cat))} of ${rands(l.cat.fund.target)}${l.cat.fund.by ? `, ${due(l) ? 'due' : 'by'} ${showDate(l.cat.fund.by)}` : ''}` : done ? g.done : l.spent > 0 ? `${money(l.spent)} so far` : 'To do'}</small></span>{#if l.alloc || l.spent}<span class="num">{money(l.alloc || l.spent)}</span>{/if}</button>
+          {#if l.alloc || l.spent}<button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {g.done.toLowerCase()}" onclick={() => tick(l)}><span><Check size={17} strokeWidth={3} /></span></button>{/if}</div>
       {/each}
     </div>
   {/if}{/each}

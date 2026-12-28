@@ -3,7 +3,7 @@ import { addDays, dayDiff, emptyData, periodOf, putTx, toggleDone, uid, type Dat
 
 export const STARTERS: { name: string; icon: string; kind: Kind }[] = [
   { name: 'Rent', icon: 'home', kind: 'bill' }, { name: 'Electricity', icon: 'power', kind: 'bill' }, { name: 'Phone and data', icon: 'phone', kind: 'bill' }, { name: 'Insurance', icon: 'shield', kind: 'bill' }, { name: 'Subscriptions', icon: 'repeat', kind: 'bill' }, { name: 'Gym', icon: 'gym', kind: 'bill' },
-  { name: 'Groceries', icon: 'cart', kind: 'everyday' }, { name: 'Transport', icon: 'car', kind: 'everyday' }, { name: 'Eating out', icon: 'food', kind: 'everyday' }, { name: 'Fun', icon: 'fun', kind: 'everyday' }, { name: 'Clothes', icon: 'clothes', kind: 'everyday' }, { name: 'Health', icon: 'health', kind: 'everyday' }, { name: 'Gifts', icon: 'gift', kind: 'everyday' },
+  { name: 'Groceries', icon: 'cart', kind: 'everyday' }, { name: 'Transport', icon: 'car', kind: 'everyday' }, { name: 'Eating out', icon: 'food', kind: 'everyday' }, { name: 'Fun', icon: 'fun', kind: 'everyday' }, { name: 'Clothes', icon: 'clothes', kind: 'everyday' }, { name: 'Health', icon: 'health', kind: 'everyday' }, { name: 'Self-care', icon: 'selfcare', kind: 'everyday' }, { name: 'Sport', icon: 'sport', kind: 'everyday' }, { name: 'Gifts', icon: 'gift', kind: 'everyday' },
 ];
 export function sample(now: string): Data {
   const d = emptyData(now), pick = (names: string[]) => names.map((n) => ({ id: uid(), ...STARTERS.find((s) => s.name === n)! }));
@@ -19,8 +19,9 @@ export function sample(now: string): Data {
   account('Savings account', 'savings', [820000, 970000, 1121000, 1273500, 1427000, 1581200], 150000);
   account('Tax-free savings', 'taxfree', [1510000, 1622000, 1701500, 1838000, 1967400, 2074100], 100000);
   account('Unit trust', 'investment', [2240000, 2371000, 2338500, 2502000, 2611300, 2754800], 80000);
+  d.categories.push({ id: uid(), name: 'Holiday', icon: 'travel', kind: 'goal', fund: { target: 1200000, by: addDays(now, 240), start: 450000 } }, { id: uid(), name: 'Club membership', icon: 'hockey', kind: 'yearly', fund: { target: 180000, by: addDays(now, 75), yearly: true, start: 120000 } });
   const alloc: Record<string, number> = {};
-  for (const [n, v] of Object.entries({ Rent: 780000, 'Phone and data': 59900, Subscriptions: 34900, Groceries: 380000, Transport: 190000, 'Eating out': 140000, Fun: 110000, 'Savings account': 150000, 'Tax-free savings': 100000, 'Unit trust': 80000 })) alloc[id(n)] = v;
+  for (const [n, v] of Object.entries({ Rent: 780000, 'Phone and data': 59900, Subscriptions: 34900, Groceries: 380000, Transport: 190000, 'Eating out': 140000, Fun: 110000, Holiday: 40000, 'Club membership': 20000, 'Savings account': 150000, 'Tax-free savings': 100000, 'Unit trust': 80000 })) alloc[id(n)] = v;
   d.plans[p.start] = { income: 2100000, alloc };
   const spend: [number, string, number, string][] = [
     [0, 'Groceries', 84250, 'Monthly shop'], [1, 'Transport', 45000, 'Petrol'], [2, 'Eating out', 18900, 'Pizza'], [3, 'Groceries', 21480, ''], [4, 'Fun', 24000, 'Movies'], [5, 'Eating out', 6500, 'Coffee'],

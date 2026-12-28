@@ -126,6 +126,7 @@ export async function parsePdf(bytes: Uint8Array, password?: string): Promise<Ro
 /** The shop's name without card numbers and references, so next month's visit matches. */
 export const merchant = (desc: string) => desc.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[*_]/g, ' ').replace(/\S*\d\S*/g, ' ').replace(/[^\p{L}& ]/gu, ' ').trim().split(/\s+/).slice(0, 3).join(' ');
 const GUESSES: [RegExp, string][] = [
+  [/hockey/i, 'hockey'], [/climb|boulder|cityrock/i, 'climbing'], [/barber|\bhair|salon|sorbet|\bspa\b/i, 'selfcare'],
   [/uber ?\*? ?eats|mr ?d\b|kfc|nando|mcdonald|steers|burger|pizza|restaurant|cafe|coffee|vida e|kauai|bootlegger/i, 'food'],
   [/checkers|pick ?n ?pay|\bpnp\b|woolworths|\bspar\b|superspar|shoprite|food lover|boxer/i, 'cart'],
   [/uber|bolt|engen|shell|\bbp\b|caltex|sasol|astron|total ?energies|parking|gautrain|myciti/i, 'car'],
@@ -139,14 +140,15 @@ const GUESSES: [RegExp, string][] = [
 export function suggest(d: Data, desc: string): string | null {
   const known = d.rules[merchant(desc)], live = d.categories.filter((c) => !c.archived);
   if (known && live.some((c) => c.id === known)) return known;
-  const icon = GUESSES.find(([r]) => r.test(desc))?.[1];
+  const found = GUESSES.find(([r]) => r.test(desc))?.[1], has = (i?: string) => live.some((c) => c.icon === i);
+  const icon = !has(found) && (found === 'hockey' || found === 'climbing') ? 'sport' : found;
   return live.find((c) => c.icon === icon)?.id ?? null;
 }
 export interface Review extends Row { ref: string; include: boolean; why: '' | 'imported' | 'added' | 'in'; categoryId: string | null }
 /** Decides what to bring in: skips rows from earlier imports, ones already typed in, and money coming in. */
 export function review(d: Data, rows: Row[]): Review[] {
   const refs = new Set(d.txs.map((t) => t.ref).filter(Boolean)), seen = new Map<string, number>();
-  const typed = d.txs.filter((t) => t.source === 'quick' || t.source === 'tick').map((t) => ({ ...t }));
+  const typed = d.txs.filter((t) => t.source === 'quick' || t.source === 'tick' || t.source === 'use' || (t.source === 'put' && !t.ref)).map((t) => ({ ...t }));
   return rows.map((r) => {
     const base = `${r.date}|${r.amount}|${r.desc}|${r.balance ?? ''}`, n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
