@@ -14,14 +14,14 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && top) close(); }} />
 <div class="wrap" inert={!top}>
   <div class="dim" transition:fade={{ duration: 200 }} onclick={() => close()} aria-hidden="true"></div>
-  <div class="sheet" class:full class:dragging bind:this={el} style:translate="0 {y}px" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" transition:fly={{ y: 500, duration: 300, easing: cubicOut }}>
+  <div class="sheet" class:mat={!full} class:full class:dragging bind:this={el} style:translate="0 {y}px" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" transition:fly={{ y: 500, duration: 300, easing: cubicOut }}>
     <div class="head" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><i></i><h2>{title}</h2><button class="icon-btn" onclick={() => close()} aria-label="Close"><X size={22} /></button></div>
     <div class="body">{@render children()}</div>
   </div>
 </div>
 <style>
-  .wrap { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; } .dim { position: absolute; inset: 0; background: rgb(6 18 14 / .45); }
-  .sheet { position: relative; width: 100%; max-width: 560px; max-height: calc(100dvh - env(safe-area-inset-top) - 28px); background: var(--card); border-radius: 26px 26px 0 0; display: flex; flex-direction: column; outline: 0; transition: translate .3s var(--ease); } .dragging { transition: none; } .full { height: 100dvh; }
-  .head { touch-action: none; display: flex; align-items: center; justify-content: space-between; padding: 18px 8px 6px 20px; flex: none; position: relative; cursor: grab; } .head i { position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--sunk); } h2 { font-size: 20px; letter-spacing: -.01em; }
-  .body { overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px calc(env(safe-area-inset-bottom) + 20px); }
+  .wrap { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; } .dim { position: absolute; inset: 0; background: rgb(0 0 0 / .32); }
+  .sheet { position: relative; width: calc(100% - 16px); max-width: 544px; margin-bottom: calc(env(safe-area-inset-bottom) + 8px); max-height: calc(100dvh - env(safe-area-inset-top) - 44px); border-radius: 36px; display: flex; flex-direction: column; outline: 0; transition: translate .3s var(--ease); } .dragging { transition: none; } .full { width: 100%; max-width: 560px; margin: 0; background: var(--card); border-radius: 30px 30px 0 0; height: 100dvh; max-height: calc(100dvh - env(safe-area-inset-top) - 28px); } .mat { background: light-dark(rgb(250 250 252 / .8), rgb(36 36 40 / .8)); }
+  .head { touch-action: none; display: flex; align-items: center; justify-content: space-between; padding: 20px 10px 6px 24px; flex: none; position: relative; cursor: grab; } .head i { position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--sunk); } h2 { font-size: 20px; letter-spacing: -.01em; }
+  .body { overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px 20px; }
 </style>

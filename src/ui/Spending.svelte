@@ -12,13 +12,14 @@
 </script>
 <div class="page">
   <header><h1>Spending</h1><button class="link" onclick={() => open({ is: 'import' })}><FileUp size={18} /> Import</button></header>
-  <p class="soft">{money(sum(shown))} {shown === all ? 'spent' : ''} from {showDate(p.start)} to {showDate(p.end)}</p>
+  <p class="total">{money(sum(shown))}</p><p class="soft in">{showDate(p.start)} to {showDate(p.end)}</p>
   {#if used.length > 1}<div class="filter" role="group" aria-label="Show"><button class="chip" aria-pressed={filter === 'all'} onclick={() => { filter = 'all'; }}>All</button>{#if all.some((t) => t.categoryId === null)}<button class="chip" aria-pressed={filter === null} onclick={() => { filter = null; }}>No category</button>{/if}{#each used as c (c.id)}<button class="chip" aria-pressed={filter === c.id} onclick={() => { filter = c.id; }}>{c.name}</button>{/each}</div>{/if}
   {#each days as [date, txs] (date)}
     <div class="sect"><h2>{day(date)}</h2><span>{money(sum(txs))}</span></div>
     <div class="list">{#each txs as t (t.id)}<TxRow {t} />{/each}</div>
-  {:else}<div class="list empty" style:margin-top="20px"><b>Nothing spent yet</b>Add an expense with the plus button, or import a bank statement.</div>{/each}
+  {:else}<div class="list empty" style:margin-top="20px">Nothing spent yet</div>{/each}
 </div>
 <style>
+  .total { font-size: 40px; font-weight: 600; letter-spacing: -.04em; line-height: 1.1; margin: 10px 6px 4px; } .in { margin-left: 6px; }
   .filter { display: flex; gap: 8px; overflow-x: auto; margin: 14px -16px 0; padding: 0 16px; scrollbar-width: none; } .filter .chip { flex: none; min-height: 40px; } .filter .chip[aria-pressed=false] { background: var(--card); } .sect h2 { font-size: 15px; }
 </style>

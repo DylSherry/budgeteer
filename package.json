@@ -1,7 +1,7 @@
 {
   "name": "budgeteer",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "icons": "node scripts/icons.mjs"
   },
   "devDependencies": {
-    "@fontsource-variable/hanken-grotesk": "latest",
+    "@fontsource-variable/inter": "^6.0.1",
     "@lucide/svelte": "latest",
     "@resvg/resvg-js": "^2.6.2",
     "@sveltejs/ts-content-mapper": "^0.2.2",

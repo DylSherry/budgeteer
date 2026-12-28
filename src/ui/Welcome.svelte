@@ -27,7 +27,7 @@
 </script>
 <main>
   {#if step === 'hello'}
-    <div class="hi"><div class="art" aria-hidden="true">{#each [40, 22, 66, 14, 50, 30, 18, 44, 24, 24, 24, 24, 24, 24, 24, 24] as h, i (i)}<i class:f={i > 7} style:height="{h * 1.5}px"></i>{/each}</div><h1>Know what you can spend until payday</h1><p class="soft">Your budget is encrypted and stays on this phone.</p></div>
+    <div class="hi"><h1>Know what you can spend until payday</h1><p class="soft">Your budget is encrypted and stays on this phone.</p></div>
     {#if inIosBrowser()}<p class="tip">On iPhone, first add this to your Home Screen from the Share menu and open it there. Data you enter here won't carry over.</p>{/if}
     <div class="stack"><button class="btn" onclick={() => { step = 'pay'; }}>Set up my budget</button><button class="btn quiet" onclick={startDemo}>Look around with sample data</button><button class="link mid" onclick={() => { step = 'restore'; }}>Restore a backup</button></div>
   {:else if step === 'pay'}
@@ -49,5 +49,5 @@
   {/if}
 </main>
 <style>
-  main { max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 32px) 20px calc(env(safe-area-inset-bottom) + 24px); display: flex; flex-direction: column; } h1 { font-size: 30px; line-height: 1.12; letter-spacing: -.03em; margin-bottom: 8px; } main > .soft { margin-bottom: 22px; font-size: 16px; } h2 { font-size: 16px; margin: 14px 0 10px; } .hi { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 32px; } .hi h1 { font-size: 40px; } .hi .soft { font-size: 17px; } .art { display: flex; align-items: flex-end; gap: 5px; height: 110px; margin-bottom: 36px; } .art i { flex: 1; border-radius: 5px 5px 2px 2px; background: var(--brand); } .art .f { background: color-mix(in srgb, var(--brand) 24%, transparent); } .back { margin-top: 10px; background: none; } .mid { justify-content: center; } .tip { background: var(--tint); padding: 14px 16px; border-radius: 14px; margin-bottom: 16px; } .chip[aria-pressed=false] { background: var(--card); }
+  main { max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 32px) 20px calc(env(safe-area-inset-bottom) + 24px); display: flex; flex-direction: column; } h1 { font-size: 30px; line-height: 1.12; letter-spacing: -.03em; margin-bottom: 8px; } main > .soft { margin-bottom: 22px; font-size: 16px; } h2 { font-size: 16px; margin: 14px 0 10px; } .hi { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 32px; } .hi h1 { font-size: 40px; } .hi .soft { font-size: 17px; } .back { margin-top: 10px; background: none; } .mid { justify-content: center; } .tip { background: var(--tint); padding: 14px 16px; border-radius: 14px; margin-bottom: 16px; } .chip[aria-pressed=false] { background: var(--card); }
 </style>

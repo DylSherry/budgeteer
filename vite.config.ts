@@ -19,11 +19,11 @@ export default defineConfig({
   }, VitePWA({
     registerType: 'prompt',
     // Any other file type the app needs offline (svg, webp, json data) must be added here. Don't add version.json.
-    workbox: { globPatterns: ['**/*.{js,mjs,css,html,woff2,png}'], globIgnores: ['**/*{cyrillic,vietnamese}*'], maximumFileSizeToCacheInBytes: 4e6, cleanupOutdatedCaches: true },
+    workbox: { globPatterns: ['**/*.{js,mjs,css,html,woff2,png}'], globIgnores: ['**/*{cyrillic,vietnamese,greek}*'], maximumFileSizeToCacheInBytes: 4e6, cleanupOutdatedCaches: true },
     // Firefox colours an installed app's bars from here and can't switch with dark mode, so these are the dark colours.
     manifest: {
       name: "Budgeteer", short_name: "Budgeteer", description: "Plan your pay, track spending and watch your savings grow.", lang: 'en',
-      display: 'standalone', start_url: './', scope: './', background_color: '#0F1614', theme_color: '#0F1614',
+      display: 'standalone', start_url: './', scope: './', background_color: '#000000', theme_color: '#000000',
       icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
     },
   })],

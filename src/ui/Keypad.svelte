@@ -26,7 +26,7 @@
   {/each}
 </div>
 <style>
-  .amount { font-size: 46px; font-weight: 650; letter-spacing: -.03em; text-align: center; padding: 4px 0 14px; line-height: 1.1; transition: color .15s; } .zero { color: var(--soft); }
+  .amount { font-size: 50px; font-weight: 550; letter-spacing: -.03em; text-align: center; padding: 4px 0 14px; line-height: 1.1; transition: color .15s; } .zero { color: var(--soft); }
   .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
-  .keys button { height: 52px; border-radius: 13px; display: grid; place-items: center; font-size: 23px; font-weight: 500; background: var(--sunk); transition: transform .12s var(--ease), filter .12s; } .keys button:active { transform: scale(.95); filter: brightness(.93); }
+  .keys button { height: 52px; border-radius: 13px; display: grid; place-items: center; font-size: 25px; font-weight: 450; transition: transform .12s var(--ease), filter .12s; } .keys button:active { transform: scale(.95); background: var(--sunk); }
 </style>
