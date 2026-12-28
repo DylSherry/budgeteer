@@ -4,10 +4,19 @@
   import * as vault from '../lib/vault';
   import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
   import { app, close, commit, leaveDemo, lockNow, open, saved, start, toast, view } from '../store.svelte';
+  const FIREFOX = /firefox/i.test(navigator.userAgent), SWITCH = `${FIREFOX ? 'Firefox' : 'This browser'} can't open encrypted data with a fingerprint on this phone. Chrome or Samsung Internet should. To move, save a backup here and restore it there.`;
   let canBio = $state(false), bio = $state(vault.isBioOn()), busy = $state(''), update = $state<string | null>(null);
   onMount(async () => { canBio = await vault.bioAvailable(); });
   const run = async (what: string, f: () => Promise<void>) => { if (busy) return; busy = what; try { await f(); } catch (e) { const x = e as Error; if (x.name !== 'AbortError') toast(x.name === 'NotAllowedError' ? 'Cancelled.' : x.message); } busy = ''; };
-  const toggleBio = () => run('bio', async () => { await saved(); if (bio) await vault.turnOffBio(); else await vault.turnOnBio(); bio = vault.isBioOn(); });
+  let bioNote = $state('');
+  async function toggleBio() {
+    if (busy) return; busy = 'bio'; bioNote = '';
+    // Some browsers never answer, so stop waiting after a while.
+    const giveUp = setTimeout(() => { vault.cancelBio(); busy = ''; bioNote = SWITCH; }, 70_000);
+    try { if (bio) { await saved(); await vault.turnOffBio(); } else await vault.turnOnBio(); }
+    catch (e) { const x = e as Error; bioNote = x instanceof vault.NoSecret || x.name === 'NotSupportedError' ? SWITCH : `It didn't turn on (${x.name}). Try again, or use your passcode. ${FIREFOX ? SWITCH : ''}`; }
+    clearTimeout(giveUp); bio = vault.isBioOn(); busy = '';
+  }
   const makeBackup = () => run('backup', async () => {
     await saved(); const text = await vault.backup($state.snapshot(view.d) as typeof view.d), name = `budgeteer-backup-${today()}.txt`, file = new File([text], name, { type: 'text/plain' });
     const ios = (navigator as { standalone?: boolean }).standalone === true;
@@ -25,7 +34,7 @@
   <h3>Budget</h3>
   <label class="set"><span>Payday<small>Your budget starts over on this day</small></span><select value={view.d.payday} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.payday = n; }); }}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day' : n}</option>{/each}</select></label>
   <h3>Security</h3>
-  {#if canBio || bio}<button class="set" role="switch" aria-checked={bio} disabled={!!busy} onclick={toggleBio}><span>Fingerprint unlock<small>Your passcode always works too</small></span><i class="sw" class:on={bio}></i></button>{/if}
+  {#if canBio || bio}<button class="set" role="switch" aria-checked={bio} disabled={!!busy} onclick={toggleBio}><span>Fingerprint unlock<small>{busy === 'bio' ? 'Waiting for your phone…' : 'Your passcode always works too'}</small></span><i class="sw" class:on={bio}></i></button>{#if bioNote}<p class="err" role="alert" style:margin-top="12px">{bioNote}</p>{/if}{/if}
   <label class="set"><span>Lock after</span><select value={view.d.lockMinutes} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.lockMinutes = n; }); }}>{#each [1, 2, 5, 15] as n (n)}<option value={n}>{n} {n === 1 ? 'minute' : 'minutes'}</option>{/each}</select></label>
   <button class="set" onclick={() => open({ is: 'passcode' })}>Change passcode</button><button class="set" onclick={() => { close(() => lockNow(true)); }}>Lock now</button>
   <h3>Backup</h3>

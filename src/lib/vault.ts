@@ -87,27 +87,36 @@ export async function erase() { lock(); await store<void>('readwrite', (s) => { 
 
 // Fingerprint or face unlock
 export async function bioAvailable() { try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } }
+/** The browser checked the fingerprint but can't give out the secret that opens the budget. */
+export class NoSecret extends Error { constructor() { super("This browser can't unlock encrypted data with a fingerprint."); } }
 let asking: AbortController | null = null;
 /** Takes down a fingerprint prompt that's still open. */
 export const cancelBio = () => { asking?.abort(); asking = null; };
 async function bioKey(credential: Bytes, salt: Bytes) {
   cancelBio(); asking = new AbortController();
-  const got = await navigator.credentials.get({ signal: asking.signal, publicKey: { challenge: random(32), rpId: location.hostname, userVerification: 'required', allowCredentials: [{ type: 'public-key', id: credential }], extensions: { prf: { eval: { first: salt } } } } }) as PublicKeyCredential | null;
+  const got = await navigator.credentials.get({ signal: asking.signal, publicKey: { timeout: 60_000, challenge: random(32), rpId: location.hostname, userVerification: 'required', allowCredentials: [{ type: 'public-key', id: credential }], extensions: { prf: { eval: { first: salt } } } } }) as PublicKeyCredential | null;
   const secret = got?.getClientExtensionResults().prf?.results?.first;
-  if (!secret) throw new Error("This phone's screen lock can't protect the budget. Use your passcode.");
-  const base = await crypto.subtle.importKey('raw', secret as ArrayBuffer, 'HKDF', false, ['deriveKey']);
+  if (!secret) throw new NoSecret();
+  return secretKey(secret as ArrayBuffer, salt);
+}
+async function secretKey(secret: ArrayBuffer, salt: Bytes) {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: enc.encode('budgeteer-bio') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 export async function turnOnBio() {
   const salt = random(32);
-  const made = await navigator.credentials.create({ publicKey: {
+  cancelBio(); asking = new AbortController();
+  const made = await navigator.credentials.create({ signal: asking.signal, publicKey: {
+    timeout: 60_000,
     challenge: random(32), rp: { name: 'Budgeteer', id: location.hostname }, user: { id: random(16), name: 'Budgeteer', displayName: 'Budgeteer' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-    authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' }, extensions: { prf: {} },
+    authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' }, extensions: { prf: { eval: { first: salt } } },
   } }) as PublicKeyCredential | null;
   if (!made) throw new Error('Fingerprint unlock was cancelled.');
   const credential = new Uint8Array(made.rawId);
-  const sealed = await seal(await bioKey(credential, salt), live().raw, 'budgeteer-bio');
+  // Some phones hand over the secret straight away, others only on a second check.
+  const now = made.getClientExtensionResults().prf?.results?.first;
+  const sealed = await seal(now ? await secretKey(now as ArrayBuffer, salt) : await bioKey(credential, salt), live().raw, 'budgeteer-bio');
   await update({ bio: { credential, salt, ...sealed } });
 }
 export const turnOffBio = () => update({ bio: null });

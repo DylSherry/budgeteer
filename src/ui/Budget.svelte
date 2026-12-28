@@ -20,7 +20,7 @@
       <button class="icon-btn" aria-label="Next month" disabled={view.isNow} onclick={() => { app.viewing = addDays(p.end, 1); if (view.isNow) app.viewing = app.now; }}><ChevronRight size={22} /></button></div>
     <button class="icon-btn" aria-label="Settings" onclick={() => open({ is: 'settings' })}><Settings size={22} /></button>
   </header>
-  <section class="hero"><p class="soft">{s.daysLeft ? 'Left for everyday spending' : 'Left over at the end'}</p><p class="big" class:bad={s.left < 0}>{rands(s.left)}</p><Runway /></section>
+  <section class="hero"><p class="soft">{s.daysLeft ? 'Left for everyday spending' : 'Left over at the end'}</p><p class="big" class:bad={s.left < 0}>{rands(s.left)}</p><Runway />{#if s.back > 0}<p class="soft" style:margin-top="8px">Includes {money(s.back)} taken from savings</p>{/if}</section>
 
   {#if s.unassigned && view.isNow && s.plan.income}
     <button class="note" class:over={s.unassigned < 0} onclick={() => { app.tab = 'plan'; }}><span>{s.unassigned > 0 ? `${rands(s.unassigned)} of your pay has no job yet` : `Your plan is ${rands(-s.unassigned)} more than your pay`}</span><b>Open plan</b></button>

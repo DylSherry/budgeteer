@@ -51,6 +51,12 @@ describe('budget', () => {
     const d = make(), a = d.accounts[0]!; B.toggleDone(d, 'save', p, now); expect(B.growth(a)).toBeNull();
     a.entries.push({ id: 'z', date: '2026-12-30', kind: 'balance', amount: 205000 }); expect(B.growth(a)).toBe(5000);
   });
+  it('moves money back out of savings without undoing the transfer', () => {
+    const d = make(); B.toggleDone(d, 'save', p, now); const before = B.summarise(d, p, now).left;
+    B.takeOut(d, 'save', 40000, now); const s = B.summarise(d, p, now);
+    expect(s.left).toBe(before + 40000); expect(s.lines.find((l) => l.cat.id === 'save')!.left).toBe(0); expect(B.worth(d.accounts[0]!)).toBe(160000);
+    B.toggleDone(d, 'save', p, now); expect(B.worth(d.accounts[0]!)).toBe(60000);
+  });
   it('formats money', () => { expect(B.money(123456789).replace(/\u00a0/g, ' ')).toBe('R 1 234 567.89'); expect(B.money(-5000).replace(/\u00a0/g, ' ')).toBe('−R 50'); });
   it('makes sample data that balances on any day', () => { for (let i = 0; i < 40; i++) { const t = B.addDays('2026-12-28', i), d = sample(t); expect(B.isData(d)).toBe(true); expect(B.summarise(d, B.periodOf(t, d.payday), t).unassigned).toBeGreaterThanOrEqual(0); } });
 });

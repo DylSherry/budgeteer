@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Trash2 } from '@lucide/svelte';
-  import { growth, inPeriod, money, pace, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, showDate, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
+  import { growth, inPeriod, money, pace, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, showDate, takeOut, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
   import { app, close, commit, open, view, type Sheet as S } from '../store.svelte';
   import { TYPES } from './Accounts.svelte';
   import Icon, { ICONS } from './Icon.svelte';
@@ -39,7 +39,7 @@
 {#if s.is === 'add'}
   <Sheet title={tx ? 'Edit' : 'Add spending'} {top}>
     <Keypad bind:value={amount} />
-    <div class="chips cats" role="group" aria-label="Category">{#each cats as c (c.id)}<button class="chip" aria-pressed={categoryId === c.id} onclick={() => { categoryId = categoryId === c.id ? null : c.id; }}><Icon name={c.icon} size={17} />{c.name}</button>{/each}</div>
+    {#if tx?.source !== 'back'}<div class="chips cats" role="group" aria-label="Category">{#each cats as c (c.id)}<button class="chip" aria-pressed={categoryId === c.id} onclick={() => { categoryId = categoryId === c.id ? null : c.id; }}><Icon name={c.icon} size={17} />{c.name}</button>{/each}</div>{/if}
     <div class="two"><input class="input" placeholder="Note" aria-label="Note" maxlength="80" bind:value={note} /><input class="input" type="date" aria-label="Date" max={app.now} bind:value={date} required /></div>
     <button class="btn" disabled={!amount || !date} onclick={saveTx}>Save</button>
     {#if tx}<button class="btn bad" onclick={() => drop('Deleted', (d) => removeTx(d, tx.id))}><Trash2 size={18} /> Delete</button>{/if}
@@ -66,19 +66,20 @@
   </Sheet>
 {:else if s.is === 'account'}
   {@const a = view.d.accounts.find((x) => x.id === s.id)}
-  {#if a}{@const pts = series(a)}{@const g = growth(a)}
+  {#if a}{@const pts = series(a)}{@const g = growth(a)}{@const pot = view.d.categories.find((c) => c.accountId === a.id && !c.archived)}
     <Sheet title={a.name} {top}>
       <p class="big">{money(worth(a))}</p>
       {#if g !== null}<p class="soft"><b class:bad={g < 0} class:good={g >= 0}>{g < 0 ? '' : '+'}{money(g)}</b> growth, not counting money you moved in or out</p>{/if}
       {#if pts.length > 1}<div style:margin-top="18px"><LineChart points={pts} /></div>{/if}
-      <button class="btn" style:margin="18px 0" onclick={() => open({ is: 'entry', accountId: a.id })}>Update balance</button>
+      {#if pot}<div class="two" style:margin="18px 0 10px"><button class="btn" onclick={() => open({ is: 'amount', title: 'Put money in', hint: `Counts towards ${pot.name} in this month's plan.`, value: 0, save: (c) => { if (c) commit((d) => putTx(d, { id: uid(), date: app.now, amount: c, categoryId: pot.id, note: '', source: 'quick' }), `${money(c)} put in`); } })}>Put in</button><button class="btn" onclick={() => open({ is: 'amount', title: 'Take money out', hint: `Adds to what's left for everyday spending.`, value: 0, save: (c) => { if (c) commit((d) => takeOut(d, pot.id, c, app.now), `${money(c)} back in your everyday money`); } })}>Take out</button></div>{/if}
+      <button class="btn" class:quiet={!!pot} style:margin="0 0 18px" onclick={() => open({ is: 'entry', accountId: a.id })}>Update balance</button>
       <div class="list flat">{#each [...a.entries].map((e, i) => ({ e, i })).sort((x, y) => (x.e.date < y.e.date ? 1 : x.e.date > y.e.date ? -1 : y.i - x.i)).slice(0, 60) as { e } (e.id)}<div class="row line"><span class="mid"><b>{e.kind === 'balance' ? 'Balance' : e.amount < 0 ? 'Money out' : 'Money in'}</b><small>{showDate(e.date, { day: 'numeric', month: 'short', year: 'numeric' })}</small></span><span class="num">{money(Math.abs(e.amount))}</span>{#if !e.txId && a.entries.length > 1}<button class="icon-btn" aria-label="Delete this entry" onclick={() => commit((d) => { const x = d.accounts.find((q) => q.id === a.id)!; x.entries = x.entries.filter((q) => q.id !== e.id); }, 'Entry deleted')}><Trash2 size={18} /></button>{:else}<span class="gap"></span>{/if}</div>{/each}</div>
       <button class="btn bad plain" onclick={() => open({ is: 'editAccount', id: a.id })}>Edit account</button>
     </Sheet>{/if}
 {:else if s.is === 'entry'}
   <Sheet title="Update balance" {top}>
-    <div class="seg" role="group" aria-label="What changed">{#each [['balance', 'New balance'], ['in', 'Money in'], ['out', 'Money out']] as [k, t] (k)}<button aria-pressed={entryKind === k} onclick={() => { entryKind = k as typeof entryKind; }}>{t}</button>{/each}</div>
-    <Keypad bind:value={amount} />
+    <div class="seg" role="group" aria-label="What changed">{#each [['balance', 'New balance'], ['in', 'Deposit'], ['out', 'Withdrawal']] as [k, t] (k)}<button aria-pressed={entryKind === k} onclick={() => { entryKind = k as typeof entryKind; }}>{t}</button>{/each}</div>
+    <p class="soft center">{entryKind === 'balance' ? 'What your bank or investment app shows now.' : "For money that isn't part of your budget."}</p><Keypad bind:value={amount} />
     <label class="field"><span class="vh">Date</span><input type="date" max={app.now} bind:value={date} /></label>
     <button class="btn" disabled={(!amount && entryKind !== 'balance') || !date} onclick={() => { const e = { id: uid(), date, kind: entryKind === 'balance' ? 'balance' as const : 'in' as const, amount: entryKind === 'out' ? -amount : amount }; close(() => commit((d) => { d.accounts.find((a) => a.id === s.accountId)!.entries.push(e); })); }}>Save</button>
   </Sheet>

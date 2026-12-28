@@ -2,8 +2,8 @@
 export type Kind = 'bill' | 'everyday' | 'save';
 export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean }
 export interface Plan { income: number; alloc: Record<string, number> }
-/** Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
-export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick'; ref?: string }
+/** 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
+export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back'; ref?: string }
 export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string }
 export type AccountType = 'spending' | 'savings' | 'taxfree' | 'investment';
 export interface Account { id: string; name: string; type: AccountType; entries: Entry[] }
@@ -48,10 +48,11 @@ export function editPlan(d: Data, p: Period, change: (plan: Plan) => void) {
 
 export const inPeriod = (t: { date: string }, p: Period) => t.date >= p.start && t.date <= p.end;
 export interface Line { cat: Category; alloc: number; spent: number; left: number }
-export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigned: number; uncategorised: number; left: number; daysLeft: number; elapsed: number; perDay: number; everydayPlan: number; everydaySpent: number }
+export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigned: number; uncategorised: number; left: number; daysLeft: number; elapsed: number; perDay: number; everydayPlan: number; everydaySpent: number; back: number }
 export function summarise(d: Data, p: Period, now: string): Summary {
   const plan = planFor(d, p), spent = new Map<string | null, number>();
-  for (const t of d.txs) if (inPeriod(t, p)) spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
+  let back = 0;
+  for (const t of d.txs) if (inPeriod(t, p)) if (t.source === 'back') back -= t.amount; else spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
   const lines = d.categories.filter((c) => !c.archived || spent.get(c.id)).map((cat) => {
     const alloc = plan.alloc[cat.id] ?? 0, s = spent.get(cat.id) ?? 0;
     return { cat, alloc, spent: s, left: alloc - s };
@@ -60,10 +61,10 @@ export function summarise(d: Data, p: Period, now: string): Summary {
   const everyday = lines.filter((l) => l.cat.kind === 'everyday');
   // Going over on a bill or saving more than planned leaves less for everyday spending.
   const over = lines.filter((l) => l.cat.kind !== 'everyday').reduce((n, l) => n + Math.max(0, -l.left), 0);
-  const left = everyday.reduce((n, l) => n + l.left, 0) - uncategorised - over;
+  const left = everyday.reduce((n, l) => n + l.left, 0) - uncategorised - over + back;
   const daysLeft = now > p.end ? 0 : now < p.start ? p.days : dayDiff(now, p.end) + 1;
   return {
-    plan, lines, planned, unassigned: plan.income - planned, uncategorised, left, daysLeft, elapsed: p.days - daysLeft,
+    plan, lines, planned, back, unassigned: plan.income - planned, uncategorised, left, daysLeft, elapsed: p.days - daysLeft,
     perDay: daysLeft ? Math.max(0, Math.floor(left / daysLeft)) : 0,
     everydayPlan: everyday.reduce((n, l) => n + l.alloc, 0), everydaySpent: everyday.reduce((n, l) => n + l.spent, 0) + uncategorised,
   };
@@ -107,8 +108,12 @@ export function toggleDone(d: Data, categoryId: string, p: Period, now: string):
 /** Makes a category's spending for the period add up to a typed total. */
 export function setTotal(d: Data, categoryId: string, p: Period, total: number, now: string) {
   for (const t of d.txs.filter((x) => x.source === 'total' && x.categoryId === categoryId && inPeriod(x, p))) removeTx(d, t.id);
-  const spent = d.txs.filter((t) => t.categoryId === categoryId && inPeriod(t, p)).reduce((n, t) => n + t.amount, 0);
+  const spent = d.txs.filter((t) => t.categoryId === categoryId && t.source !== 'back' && inPeriod(t, p)).reduce((n, t) => n + t.amount, 0);
   if (total !== spent) putTx(d, { id: uid(), date: clampTo(now, p), amount: total - spent, categoryId, note: 'Set as a total', source: 'total' });
+}
+/** Takes money out of a savings account and back into this month's everyday money. */
+export function takeOut(d: Data, categoryId: string, amount: number, now: string) {
+  putTx(d, { id: uid(), date: now, amount: -amount, categoryId, note: `From ${d.categories.find((c) => c.id === categoryId)!.name}`, source: 'back' });
 }
 export function removeCategory(d: Data, id: string, p: Period) {
   if (d.txs.some((t) => t.categoryId === id)) d.categories.find((c) => c.id === id)!.archived = true;

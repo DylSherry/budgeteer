@@ -36,7 +36,7 @@
   {:else if step === 'cats'}
     <h1>Where does it go?</h1><p class="soft">Tap what applies. You can add your own later.</p>
     <h2>Spending</h2><div class="chips">{#each STARTERS as s (s.name)}<button class="chip" aria-pressed={chosen.includes(s.name)} onclick={() => { chosen = flip(chosen, s.name); }}><Icon name={s.icon} size={17} />{s.name}</button>{/each}</div>
-    <h2>Savings and investments</h2><div class="chips">{#each ACCOUNTS as a (a.name)}<button class="chip" aria-pressed={accounts.includes(a.name)} onclick={() => { accounts = flip(accounts, a.name); }}><Icon name={a.icon} size={17} />{a.name}</button>{/each}</div>
+    <h2>Savings and investments</h2><p class="soft" style:margin-bottom="10px">A savings pot inside your bank app counts as its own account.</p><div class="chips">{#each ACCOUNTS as a (a.name)}<button class="chip" aria-pressed={accounts.includes(a.name)} onclick={() => { accounts = flip(accounts, a.name); }}><Icon name={a.icon} size={17} />{a.name}</button>{/each}</div>
     <button class="btn" style:margin-top="28px" onclick={() => { step = 'pass'; }}>Next</button><button class="btn quiet back" onclick={() => { step = 'pay'; }}>Back</button>
   {:else if step === 'pass'}
     <h1>Lock it with a passcode</h1><p class="soft">Nobody can reset this for you. If you forget it, the budget can't be opened.</p>

@@ -26,7 +26,7 @@
     const list = $state.snapshot(picked), old = replace ? totals.map((t) => t.id) : [];
     close(() => commit((d) => {
       old.forEach((id) => removeTx(d, id));
-      for (const r of list) { putTx(d, { id: uid(), date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc.slice(0, 80), source: 'import', ref: r.ref }); const m = merchant(r.desc); if (r.categoryId && m) d.rules[m] = r.categoryId; }
+      for (const r of list) { putTx(d, { id: uid(), date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc.slice(0, 80), source: r.amount < 0 && d.categories.find((c) => c.id === r.categoryId)?.kind === 'save' ? 'back' : 'import', ref: r.ref }); const m = merchant(r.desc); if (r.categoryId && m) d.rules[m] = r.categoryId; }
       if (list.length && !list.some((r) => inPeriod(r, view.period))) app.viewing = list[0]!.date;
       app.tab = 'spending';
     }, `${list.length} added`));
