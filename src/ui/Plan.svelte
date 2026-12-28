@@ -25,7 +25,7 @@
     <button class="pay" onclick={() => (view.waiting ? editHand() : open({ is: 'pay' }))}><span class="soft">{view.waiting ? `Money until ${pay}` : s.plan.pay ? `Take-home, from ${money(s.plan.pay.gross)}` : 'Take-home pay'}</span><b>{money(s.plan.income)}</b></button>
     <div class="bar" role="img" aria-label="Savings {share(total('save'))}%, goals {share(total('goal'))}%, bills {share(part('bill'))}%, everyday {share(total('everyday'))}%">{#each parts as g (g.kind)}{#if part(g.kind)}<i class="k-{g.kind}" style:width="{width(part(g.kind))}%"></i>{/if}{/each}</div>
     <div class="keys">{#each parts as g (g.kind)}{#if part(g.kind)}<span class="k-{g.kind}"><i></i>{g.name} {share(part(g.kind))}%</span>{/if}{/each}</div>
-    <p class="rest" class:bad={s.unassigned < 0} aria-live="polite">{#if s.unassigned > 0}<b>{money(s.unassigned)}</b> still to divvy up{:else if s.unassigned < 0}<b>{money(-s.unassigned)}</b> more than you have{:else}Every rand has a job{/if}</p>
+    <div aria-live="polite">{#if s.unassigned}<p class="rest" class:bad={s.unassigned < 0}>{#if s.unassigned > 0}<b>{money(s.unassigned)}</b> still to divvy up{:else}<b>{money(-s.unassigned)}</b> more than you have{/if}</p>{/if}</div>
   </div>
   {#each groups as g (g.kind)}
     <div class="sect"><h2>{g.title}</h2><span>{money(total(g.kind))}</span></div>

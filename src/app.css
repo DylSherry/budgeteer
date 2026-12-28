@@ -2,7 +2,7 @@
   color-scheme: light dark;
  --bg: light-dark(#F2F2F6, #000000); --card: light-dark(#FFFFFF, #19191C); --sunk: light-dark(#7676801F, #7676803D); --track: light-dark(#E4E4EA, #303035); --line: light-dark(#E9E9EE, #29292D);
   --ink: light-dark(#0B0B0C, #F7F7F8); --soft: light-dark(#6B6B72, #9C9CA4);
-  --brand: light-dark(#0A7360, #4FD3B4); --on-brand: light-dark(#FFFFFF, #00261D); --tint: light-dark(#DCEBE8, #12302A);
+  --brand: light-dark(#1D5FD6, #6CA6FF); --on-brand: light-dark(#FFFFFF, #001B42); --tint: light-dark(#DFE9FC, #13253F);
   --bill: light-dark(#2F6FB3, #4B8AD0); --everyday: light-dark(#0B8A62, #1F9E73); --save: light-dark(#C77D0A, #C98420); --goal: light-dark(#A8468F, #C265AB);
   --green: light-dark(#0A7D5C, #4FD3A0); --blue: light-dark(#1F66C7, #6FA8FF); --orange: light-dark(#C24A0E, #FF9A62); --violet: light-dark(#6A4BC4, #AE98FF); --pink: light-dark(#B8336E, #FF86B3); --amber: light-dark(#96650A, #F2C14E);
   --hot: light-dark(#C9420B, #FF8A57); --bad: var(--hot); --warn: var(--hot);
