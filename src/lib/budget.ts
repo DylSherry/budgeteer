@@ -1,0 +1,163 @@
+/** Budget maths. Money is always whole cents. Dates are 'YYYY-MM-DD' in local time. */
+export type Kind = 'bill' | 'everyday' | 'save';
+export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean }
+export interface Plan { income: number; alloc: Record<string, number> }
+/** Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
+export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick'; ref?: string }
+export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string }
+export type AccountType = 'spending' | 'savings' | 'taxfree' | 'investment';
+export interface Account { id: string; name: string; type: AccountType; entries: Entry[] }
+export interface Data {
+  v: 1; payday: number; lockMinutes: number; lastBackup: string | null; created: string;
+  categories: Category[]; plans: Record<string, Plan>; txs: Tx[]; accounts: Account[]; rules: Record<string, string>;
+}
+export interface Period { start: string; end: string; days: number }
+
+export const uid = () => crypto.randomUUID();
+const pad = (n: number) => String(n).padStart(2, '0');
+export const iso = (y: number, m: number, d: number) => { const t = new Date(Date.UTC(y, m, d)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
+export const today = () => { const t = new Date(); return iso(t.getFullYear(), t.getMonth(), t.getDate()); };
+const parts = (s: string) => s.split('-').map(Number) as [number, number, number];
+const ms = (s: string) => { const [y, m, d] = parts(s); return Date.UTC(y, m - 1, d); };
+export const addDays = (s: string, n: number) => { const [y, m, d] = parts(s); return iso(y, m - 1, d + n); };
+export const dayDiff = (a: string, b: string) => Math.round((ms(b) - ms(a)) / 864e5);
+export const showDate = (s: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Intl.DateTimeFormat('en-ZA', { ...o, timeZone: 'UTC' }).format(ms(s));
+
+/** Payday in a given month. Payday 31 means the last day of shorter months. */
+const paydayIn = (y: number, m: number, payday: number) => { const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return iso(y, m, Math.min(payday, last)); };
+/** The payday-to-payday stretch that holds a date. */
+export function periodOf(date: string, payday: number): Period {
+  const [y, m] = parts(date);
+  let start = paydayIn(y, m - 1, payday), next = paydayIn(y, m, payday);
+  if (date < start) { next = start; start = paydayIn(y, m - 2, payday); }
+  return { start, end: addDays(next, -1), days: dayDiff(start, next) };
+}
+
+/** The plan in force for a period: its own, or the latest one before it. Old months keep the plan they had. */
+export function planFor(d: Data, p: Period): Plan {
+  const keys = Object.keys(d.plans).sort();
+  const key = keys.filter((k) => k <= p.end).at(-1) ?? keys[0];
+  return key ? d.plans[key]! : { income: 0, alloc: {} };
+}
+export function editPlan(d: Data, p: Period, change: (plan: Plan) => void) {
+  const now = planFor(d, p), plan = { income: now.income, alloc: { ...now.alloc } };
+  change(plan);
+  for (const k of Object.keys(d.plans)) if (k > p.start && k <= p.end) delete d.plans[k];
+  d.plans[p.start] = plan;
+}
+
+export const inPeriod = (t: { date: string }, p: Period) => t.date >= p.start && t.date <= p.end;
+export interface Line { cat: Category; alloc: number; spent: number; left: number }
+export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigned: number; uncategorised: number; left: number; daysLeft: number; elapsed: number; perDay: number; everydayPlan: number; everydaySpent: number }
+export function summarise(d: Data, p: Period, now: string): Summary {
+  const plan = planFor(d, p), spent = new Map<string | null, number>();
+  for (const t of d.txs) if (inPeriod(t, p)) spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
+  const lines = d.categories.filter((c) => !c.archived || spent.get(c.id)).map((cat) => {
+    const alloc = plan.alloc[cat.id] ?? 0, s = spent.get(cat.id) ?? 0;
+    return { cat, alloc, spent: s, left: alloc - s };
+  });
+  const planned = lines.reduce((n, l) => n + l.alloc, 0), uncategorised = spent.get(null) ?? 0;
+  const everyday = lines.filter((l) => l.cat.kind === 'everyday');
+  // Going over on a bill or saving more than planned leaves less for everyday spending.
+  const over = lines.filter((l) => l.cat.kind !== 'everyday').reduce((n, l) => n + Math.max(0, -l.left), 0);
+  const left = everyday.reduce((n, l) => n + l.left, 0) - uncategorised - over;
+  const daysLeft = now > p.end ? 0 : now < p.start ? p.days : dayDiff(now, p.end) + 1;
+  return {
+    plan, lines, planned, unassigned: plan.income - planned, uncategorised, left, daysLeft, elapsed: p.days - daysLeft,
+    perDay: daysLeft ? Math.max(0, Math.floor(left / daysLeft)) : 0,
+    everydayPlan: everyday.reduce((n, l) => n + l.alloc, 0), everydaySpent: everyday.reduce((n, l) => n + l.spent, 0) + uncategorised,
+  };
+}
+/** Everyday spending on each day of the period. */
+export function daily(d: Data, p: Period): number[] {
+  const kinds = new Map(d.categories.map((c) => [c.id, c.kind])), out = Array<number>(p.days).fill(0);
+  for (const t of d.txs) if (inPeriod(t, p) && (t.categoryId === null || kinds.get(t.categoryId) === 'everyday')) out[dayDiff(p.start, t.date)]! += t.amount;
+  return out.map((n) => Math.max(0, n));
+}
+export type Pace = 'none' | 'ok' | 'fast' | 'over';
+export function pace(l: Line, s: Summary, p: Period): Pace {
+  if (l.spent > l.alloc) return 'over';
+  if (!l.alloc || !l.spent) return 'none';
+  // The first few days say nothing about pace.
+  if (s.daysLeft === 0 || s.elapsed < 3) return 'ok';
+  return l.spent > l.alloc * ((s.elapsed + 1) / p.days) * 1.15 ? 'fast' : 'ok';
+}
+
+/** Adds or replaces a transaction. Money sent to a category with a linked account also goes into that account. */
+export function putTx(d: Data, t: Tx) {
+  dropEntry(d, t.id);
+  const i = d.txs.findIndex((x) => x.id === t.id);
+  if (i < 0) d.txs.push(t); else d.txs[i] = t;
+  const accountId = d.categories.find((c) => c.id === t.categoryId)?.accountId;
+  d.accounts.find((a) => a.id === accountId)?.entries.push({ id: uid(), date: t.date, kind: 'in', amount: t.amount, txId: t.id });
+}
+export function removeTx(d: Data, id: string) { dropEntry(d, id); d.txs = d.txs.filter((t) => t.id !== id); }
+function dropEntry(d: Data, txId: string) { for (const a of d.accounts) if (a.entries.some((e) => e.txId === txId)) a.entries = a.entries.filter((e) => e.txId !== txId); }
+
+const clampTo = (date: string, p: Period) => (date < p.start ? p.start : date > p.end ? p.end : date);
+/** Ticks a bill or transfer as done for its remaining amount, or takes the tick back. Returns false if the money came from other entries. */
+export function toggleDone(d: Data, categoryId: string, p: Period, now: string): boolean {
+  const line = summarise(d, p, now).lines.find((l) => l.cat.id === categoryId);
+  if (!line) return false;
+  if (line.left > 0) { putTx(d, { id: uid(), date: clampTo(now, p), amount: line.left, categoryId, note: '', source: 'tick' }); return true; }
+  const ticks = d.txs.filter((t) => t.categoryId === categoryId && t.source === 'tick' && inPeriod(t, p));
+  ticks.forEach((t) => removeTx(d, t.id));
+  return ticks.length > 0;
+}
+/** Makes a category's spending for the period add up to a typed total. */
+export function setTotal(d: Data, categoryId: string, p: Period, total: number, now: string) {
+  for (const t of d.txs.filter((x) => x.source === 'total' && x.categoryId === categoryId && inPeriod(x, p))) removeTx(d, t.id);
+  const spent = d.txs.filter((t) => t.categoryId === categoryId && inPeriod(t, p)).reduce((n, t) => n + t.amount, 0);
+  if (total !== spent) putTx(d, { id: uid(), date: clampTo(now, p), amount: total - spent, categoryId, note: 'Set as a total', source: 'total' });
+}
+export function removeCategory(d: Data, id: string, p: Period) {
+  if (d.txs.some((t) => t.categoryId === id)) d.categories.find((c) => c.id === id)!.archived = true;
+  else d.categories = d.categories.filter((c) => c.id !== id);
+  editPlan(d, p, (plan) => { delete plan.alloc[id]; });
+  for (const [k, v] of Object.entries(d.rules)) if (v === id) delete d.rules[k];
+}
+export function removeAccount(d: Data, id: string) {
+  d.accounts = d.accounts.filter((a) => a.id !== id);
+  for (const c of d.categories) if (c.accountId === id) delete c.accountId;
+}
+
+const ordered = (a: Account) => a.entries.map((e, i) => ({ e, i })).sort((x, y) => (x.e.date < y.e.date ? -1 : x.e.date > y.e.date ? 1 : x.i - y.i)).map((x) => x.e);
+export interface Point { date: string; value: number }
+/** What the account held after each day with an entry. */
+export function series(a: Account): Point[] {
+  const out: Point[] = []; let v = 0;
+  for (const e of ordered(a)) {
+    v = e.kind === 'balance' ? e.amount : v + e.amount;
+    if (out.at(-1)?.date === e.date) out.at(-1)!.value = v; else out.push({ date: e.date, value: v });
+  }
+  return out;
+}
+export const worth = (a: Account) => series(a).at(-1)?.value ?? 0;
+/** Change since the first balance that wasn't money you moved in or out. Null until a second balance is recorded. */
+export function growth(a: Account): number | null {
+  const es = ordered(a), first = es.findIndex((e) => e.kind === 'balance');
+  const last = es.findLastIndex((e) => e.kind === 'balance');
+  if (first < 0 || last === first) return null;
+  const moved = es.slice(first + 1, last).reduce((n, e) => n + (e.kind === 'in' ? e.amount : 0), 0);
+  return es[last]!.amount - es[first]!.amount - moved;
+}
+/** All accounts added up, on every date any of them changed. */
+export function totalSeries(accounts: Account[]): Point[] {
+  const all = accounts.map(series), dates = [...new Set(all.flat().map((p) => p.date))].sort();
+  return dates.map((date) => ({ date, value: all.reduce((n, s) => n + (s.filter((p) => p.date <= date).at(-1)?.value ?? 0), 0) }));
+}
+
+/** 'R 1 234.50'. Whole rands drop the cents unless they're asked for. */
+export function money(c: number, cents = false): string {
+  const n = Math.abs(Math.round(c)), r = String(Math.floor(n / 100)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+  return `${c < 0 && n ? '\u2212' : ''}R\u00a0${r}${cents || n % 100 ? `.${pad(n % 100)}` : ''}`;
+}
+/** For headline figures, where cents are noise. Rounds towards less money. */
+export const rands = (c: number) => money(Math.floor(c / 100) * 100);
+
+export function isData(x: unknown): x is Data {
+  const d = x as Data;
+  return !!d && d.v === 1 && Number.isInteger(d.payday) && [d.categories, d.txs, d.accounts].every(Array.isArray) && !!d.plans && !!d.rules
+    && d.txs.every((t) => Number.isInteger(t.amount) && /^\d{4}-\d\d-\d\d$/.test(t.date)) && d.accounts.every((a) => Array.isArray(a.entries));
+}
+export const emptyData = (now: string): Data => ({ v: 1, payday: 25, lockMinutes: 2, lastBackup: null, created: now, categories: [], plans: {}, txs: [], accounts: [], rules: {} });

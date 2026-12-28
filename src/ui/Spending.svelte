@@ -1,0 +1,23 @@
+<script lang="ts">
+  import { FileUp } from '@lucide/svelte';
+  import { addDays, inPeriod, money, showDate, type Tx } from '../lib/budget';
+  import { app, open, view } from '../store.svelte';
+  import TxRow from './TxRow.svelte';
+  let filter = $state<string | null | 'all'>('all');
+  const p = $derived(view.period), all = $derived(view.d.txs.filter((t) => inPeriod(t, p))), used = $derived(view.d.categories.filter((c) => all.some((t) => t.categoryId === c.id)));
+  const shown = $derived(filter === 'all' || !all.some((t) => t.categoryId === filter) ? all : all.filter((t) => t.categoryId === filter));
+  const days = $derived.by(() => { const m = new Map<string, Tx[]>(); for (const t of shown) m.set(t.date, [t, ...(m.get(t.date) ?? [])]); return [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1)); });
+  const day = (d: string) => (d === app.now ? 'Today' : d === addDays(app.now, -1) ? 'Yesterday' : showDate(d, { weekday: 'long', day: 'numeric', month: 'long' }));
+</script>
+<div class="page">
+  <header><h1>Spending</h1><button class="link" onclick={() => open({ is: 'import' })}><FileUp size={18} /> Import</button></header>
+  <p class="soft">{money(shown.reduce((n, t) => n + t.amount, 0))} from {showDate(p.start)} to {showDate(p.end)}</p>
+  {#if used.length > 1}<div class="filter" role="group" aria-label="Show"><button class="chip" aria-pressed={filter === 'all'} onclick={() => { filter = 'all'; }}>All</button>{#if all.some((t) => t.categoryId === null)}<button class="chip" aria-pressed={filter === null} onclick={() => { filter = null; }}>No category</button>{/if}{#each used as c (c.id)}<button class="chip" aria-pressed={filter === c.id} onclick={() => { filter = c.id; }}>{c.name}</button>{/each}</div>{/if}
+  {#each days as [date, txs] (date)}
+    <div class="sect"><h2>{day(date)}</h2><span>{money(txs.reduce((n, t) => n + t.amount, 0))}</span></div>
+    <div class="list">{#each txs as t (t.id)}<TxRow {t} />{/each}</div>
+  {:else}<div class="list empty" style:margin-top="20px"><b>Nothing spent yet</b>Add an expense with the plus button, or import a bank statement.</div>{/each}
+</div>
+<style>
+  .filter { display: flex; gap: 8px; overflow-x: auto; margin: 14px -16px 0; padding: 0 16px; scrollbar-width: none; } .filter .chip { flex: none; min-height: 40px; } .filter .chip[aria-pressed=false] { background: var(--card); } .sect h2 { font-size: 15px; }
+</style>

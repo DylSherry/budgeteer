@@ -1,0 +1,84 @@
+/** The open budget, what's on screen, and saving. */
+import { periodOf, summarise, today, type Data, type Kind, type Tx } from './lib/budget';
+import * as vault from './lib/vault';
+import { sample } from './lib/sample';
+
+export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
+export type Sheet =
+  | { is: 'add'; tx?: Tx; categoryId?: string } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind }
+  | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
+  | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
+  | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };
+
+export const app = $state({
+  screen: 'loading' as 'loading' | 'welcome' | 'locked' | 'open', data: null as Data | null, demo: false, bio: false,
+  tab: 'budget' as Tab, sheets: [] as (Sheet & { key: number })[], now: today(), viewing: today(),
+  toast: null as { text: string; undo?: () => void } | null, covered: false, saving: 0, askBio: true,
+});
+export const view = {
+  get d() { return app.data!; },
+  get period() { return periodOf(app.viewing, app.data!.payday); },
+  get current() { return periodOf(app.now, app.data!.payday); },
+  get isNow() { return this.period.start === this.current.start; },
+  get sum() { return summarise(app.data!, this.period, app.now); },
+};
+
+let toastTimer = 0;
+export function toast(text: string, undo?: () => void) { clearTimeout(toastTimer); app.toast = { text, undo }; toastTimer = window.setTimeout(() => { app.toast = null; }, undo ? 6000 : 3500); }
+
+// Saving: one write at a time, always the newest data.
+let queued = false, chain: Promise<void> = Promise.resolve();
+function persist() {
+  if (app.demo || queued) return;
+  queued = true; app.saving++;
+  chain = chain.then(async () => {
+    queued = false;
+    try { if (app.data && !app.demo) await vault.save($state.snapshot(app.data) as Data); }
+    catch (e) {
+      if (e instanceof vault.ChangedElsewhere) { lockNow(); toast('The budget was changed in another window. Unlock to load it.'); }
+      else toast("That change couldn't be saved. Check your phone's free space.");
+    } finally { app.saving--; }
+  });
+}
+export const saved = () => chain;
+export function commit(change: (d: Data) => void, note?: string) {
+  const before = note ? $state.snapshot(app.data) as Data : null;
+  change(app.data!); persist(); app.toast = null;
+  if (note) toast(note, () => { app.data = before; app.toast = null; persist(); });
+}
+
+// Sheets sit in the browser history, so the phone's back button closes them.
+let key = 0;
+export function open(s: Sheet) { app.toast = null; app.sheets.push({ ...s, key: ++key }); history.pushState({ depth: app.sheets.length }, ''); }
+export function close(then?: () => void) { after = then; if (app.sheets.length) history.back(); else { after = undefined; then?.(); } }
+export function closeAll() { if (app.sheets.length) history.go(-app.sheets.length); }
+/** Swaps the sheet on top for another. */
+export function swap(s: Sheet) { app.sheets[app.sheets.length - 1] = { ...s, key: ++key }; }
+let after: (() => void) | undefined;
+window.addEventListener('popstate', (e) => { const depth = (e.state as { depth?: number } | null)?.depth ?? 0; if (depth < app.sheets.length) app.sheets.length = depth; else if (depth > app.sheets.length) history.go(app.sheets.length - depth); const run = after; after = undefined; run?.(); });
+
+export function enter(d: Data) { app.data = d; app.demo = false; app.now = app.viewing = today(); app.tab = 'budget'; app.screen = 'open'; app.covered = false; }
+export function startDemo() { enter(sample(today())); app.demo = true; }
+export async function leaveDemo() { closeAll(); app.data = null; app.demo = false; await start(); }
+export async function start() { const s = await vault.status(); app.bio = s.bio; app.screen = s.exists ? 'locked' : 'welcome'; }
+/** byHand: the user locked it, so don't ask for a fingerprint straight away. */
+export function lockNow(byHand = false) {
+  if (app.demo || app.screen !== 'open') return;
+  closeAll(); app.sheets.length = 0; app.bio = vault.isBioOn(); app.data = null; app.askBio = !byHand; app.screen = 'locked'; app.covered = false;
+  // Let a save that has already started finish before the key goes.
+  void chain.then(() => { if (app.screen === 'locked') vault.lock(); });
+}
+
+// Auto-lock: after a while in the background, or a while untouched.
+let lastTouch = Date.now(), timer = 0;
+const limit = () => (app.data?.lockMinutes ?? 2) * 60_000;
+const check = () => { clearTimeout(timer); if (app.screen !== 'open' || app.demo) return; const rest = lastTouch + limit() - Date.now(); if (rest <= 0) lockNow(); else timer = window.setTimeout(check, rest + 50); };
+for (const e of ['pointerdown', 'keydown', 'scroll'] as const) window.addEventListener(e, () => { lastTouch = Date.now(); if (!timer) check(); }, { passive: true, capture: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { lastTouch = Date.now(); app.covered = app.screen === 'open' && !app.demo; check(); }
+  else {
+    check(); app.covered = false;
+    const t = today(); if (t !== app.now) { if (app.data && view.isNow) app.viewing = t; app.now = t; }
+  }
+});
+setInterval(check, 30_000);

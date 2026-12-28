@@ -1,0 +1,28 @@
+{
+  "name": "budgeteer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "svelte-check --threshold error && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "icons": "node scripts/icons.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "latest",
+    "@lucide/svelte": "latest",
+    "@resvg/resvg-js": "^2.6.2",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "latest",
+    "@types/node": "^26.6.12",
+    "pdfjs-dist": "^6.5.438",
+    "svelte": "^5",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

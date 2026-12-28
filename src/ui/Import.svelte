@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { FileText } from '@lucide/svelte';
+  import { inPeriod, money, periodOf, putTx, removeTx, showDate, uid } from '../lib/budget';
+  import { merchant, NeedsPassword, parseCsv, parsePdf, review, type Review } from '../lib/statement';
+  import { app, close, commit, view } from '../store.svelte';
+  let rows = $state<Review[]>([]), busy = $state(false), error = $state(''), file = $state<File | null>(null), locked = $state(false), password = $state(''), replace = $state(true);
+  async function read() {
+    if (!file) return; busy = true; error = '';
+    try {
+      if (file.size > 20e6) throw new Error('big');
+      const bytes = new Uint8Array(await file.arrayBuffer()), pdf = String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
+      const found = pdf ? await parsePdf(bytes, password || undefined) : parseCsv(new TextDecoder().decode(bytes));
+      locked = false; password = '';
+      if (!found.length) error = "Couldn't find any transactions in that file. Try a PDF or CSV statement straight from your bank.";
+      else rows = review(view.d, found);
+    } catch (e) { if (e instanceof NeedsPassword) { if (locked) error = "That password didn't open the file."; locked = true; } else error = "Couldn't read that file. Try a PDF or CSV statement straight from your bank."; }
+    busy = false;
+  }
+  const picked = $derived(rows.filter((r) => r.include)), WHY = { imported: 'Already imported', added: 'Looks already added', in: 'Money in', '': '' };
+  const cats = $derived(view.d.categories.filter((c) => !c.archived));
+  // Totals typed in by hand for the same month and category would count the same money twice.
+  const totals = $derived.by(() => { const keys = new Set(picked.map((r) => `${periodOf(r.date, view.d.payday).start}|${r.categoryId}`)); return view.d.txs.filter((t) => t.source === 'total' && keys.has(`${periodOf(t.date, view.d.payday).start}|${t.categoryId}`)); });
+  const sorted = $derived(rows.map((r, i) => ({ r, i })).sort((a, b) => +!!a.r.why - +!!b.r.why || (a.r.date < b.r.date ? 1 : -1)));
+  function choose(r: Review, id: string) { r.categoryId = id || null; const m = merchant(r.desc); if (m) for (const o of rows) if (!o.categoryId && merchant(o.desc) === m) o.categoryId = r.categoryId; }
+  function add() {
+    const list = $state.snapshot(picked), old = replace ? totals.map((t) => t.id) : [];
+    close(() => commit((d) => {
+      old.forEach((id) => removeTx(d, id));
+      for (const r of list) { putTx(d, { id: uid(), date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc.slice(0, 80), source: 'import', ref: r.ref }); const m = merchant(r.desc); if (r.categoryId && m) d.rules[m] = r.categoryId; }
+      if (list.length && !list.some((r) => inPeriod(r, view.period))) app.viewing = list[0]!.date;
+      app.tab = 'spending';
+    }, `${list.length} added`));
+  }
+</script>
+{#if !rows.length}
+  <p>Choose a PDF or CSV statement. It's read on your phone and never uploaded.</p>
+  <label class="pick"><FileText size={26} /><b>{busy ? 'Reading…' : file ? file.name : 'Choose a file'}</b><input class="vh" type="file" accept=".pdf,.csv,application/pdf,text/csv" disabled={busy} onchange={(e) => { file = e.currentTarget.files?.[0] ?? null; e.currentTarget.value = ''; locked = false; password = ''; read(); }} /></label>
+  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if locked}<form onsubmit={(e) => { e.preventDefault(); read(); }}><label class="field"><span>Password for this PDF</span><input type="password" autocomplete="off" bind:value={password} /><small>Your bank sets this. It isn't saved.</small></label><button class="btn" disabled={!password || busy}>Open</button></form>{/if}
+{:else}
+  <p class="soft">{rows.length} found. Budgeteer remembers the category you choose for each shop.</p>
+  <div class="rows">
+    {#each sorted as { r, i } (i)}
+      <div class="item" class:off={!r.include}><input type="checkbox" aria-label="Include {r.desc}" bind:checked={r.include} /><div class="mid"><div class="top"><b>{r.desc}</b><span>{r.amount < 0 ? '+' : ''}{money(Math.abs(r.amount), true)}</span></div><div class="low"><small>{showDate(r.date)}{r.why ? `, ${WHY[r.why].toLowerCase()}` : ''}</small>{#if r.include}<select aria-label="Category for {r.desc}" class:none={!r.categoryId} value={r.categoryId ?? ''} onchange={(e) => choose(r, e.currentTarget.value)}><option value="">Choose category</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>{/if}</div></div></div>
+    {/each}
+  </div>
+  <div class="foot">{#if totals.length}<label class="rep"><input type="checkbox" bind:checked={replace} /> Replace the totals you typed in, so nothing counts twice</label>{/if}<button class="btn" disabled={!picked.length} onclick={add}>Add {picked.length}, {money(picked.reduce((n, r) => n + r.amount, 0))}</button></div>
+{/if}
+<style>
+  .pick { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 18px 0; padding: 34px 16px; border: 2px dashed var(--soft); border-radius: 18px; cursor: pointer; text-align: center; overflow-wrap: anywhere; } .pick:focus-within { border-color: var(--brand); }
+  .item { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); } .item.off .mid { opacity: .55; } input[type=checkbox] { width: 24px; height: 24px; flex: none; accent-color: var(--brand); margin: 0; } .mid { flex: 1; min-width: 0; } .top, .low { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .top b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .top span { white-space: nowrap; font-weight: 600; } small { color: var(--soft); font-size: 14px; } select { max-width: 60%; min-height: 40px; border: 0; background: none; color: var(--soft); text-align: right; font-size: 15px; } .none { color: var(--brand); font-weight: 600; } option { color: CanvasText; background: Canvas; }
+  .rows { margin-top: 12px; } .foot { position: sticky; bottom: -20px; background: var(--card); padding: 12px 0 20px; } .rep { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; font-size: 15px; }
+</style>

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import * as B from '../src/lib/budget';
+import { sample } from '../src/lib/sample';
+
+const make = () => {
+  const d = B.emptyData('2026-12-01'); d.payday = 25;
+  d.accounts = [{ id: 'a', name: 'S', type: 'savings', entries: [{ id: 'e', date: '2026-12-01', kind: 'balance', amount: 100000 }] }];
+  d.categories = [{ id: 'rent', name: 'Rent', icon: 'home', kind: 'bill' }, { id: 'food', name: 'Food', icon: 'cart', kind: 'everyday' }, { id: 'save', name: 'Save', icon: 'piggy', kind: 'save', accountId: 'a' }];
+  d.plans['2026-12-25'] = { income: 1000000, alloc: { rent: 500000, food: 310000, save: 100000 } };
+  return d;
+};
+const now = '2026-12-28', p = B.periodOf(now, 25);
+
+describe('periods', () => {
+  it('runs payday to payday', () => expect(p).toEqual({ start: '2026-12-25', end: '2027-01-24', days: 31 }));
+  it('handles the day before payday and payday itself', () => { expect(B.periodOf('2026-12-24', 25).start).toBe('2026-11-25'); expect(B.periodOf('2026-12-25', 25).start).toBe('2026-12-25'); });
+  it('uses the last day of short months', () => {
+    expect(B.periodOf('2027-02-28', 31)).toEqual({ start: '2027-02-28', end: '2027-03-30', days: 31 });
+    expect(B.periodOf('2027-02-27', 31).start).toBe('2027-01-31');
+  });
+  it('covers every date once for every payday', () => {
+    for (let pay = 1; pay <= 31; pay++) for (let i = 0, q = B.periodOf('2027-01-01', pay); i < 26; i++) { const n = B.periodOf(B.addDays(q.end, 1), pay); expect(n.start).toBe(B.addDays(q.end, 1)); expect(B.periodOf(n.end, pay)).toEqual(n); q = n; }
+  });
+});
+describe('budget', () => {
+  it('works out what is left', () => {
+    const d = make(); B.putTx(d, { id: '1', date: now, amount: 30000, categoryId: 'food', note: '', source: 'quick' });
+    const s = B.summarise(d, p, now);
+    expect(s).toMatchObject({ left: 280000, daysLeft: 28, perDay: 10000, unassigned: 90000 });
+  });
+  it('takes bill overspend and uncategorised spending off what is left', () => {
+    const d = make(); B.putTx(d, { id: '1', date: now, amount: 510000, categoryId: 'rent', note: '', source: 'quick' }); B.putTx(d, { id: '2', date: now, amount: 5000, categoryId: null, note: '', source: 'quick' });
+    expect(B.summarise(d, p, now).left).toBe(295000);
+  });
+  it('keeps old months on their old plan', () => {
+    const d = make(), next = B.periodOf('2027-01-25', 25);
+    B.editPlan(d, next, (x) => { x.alloc.food = 1; });
+    expect(B.planFor(d, p).alloc.food).toBe(310000); expect(B.planFor(d, next).alloc.food).toBe(1); expect(B.planFor(d, B.periodOf('2027-06-01', 25)).alloc.food).toBe(1);
+  });
+  it('keeps the plan when payday moves earlier', () => { const d = make(); d.payday = 20; expect(B.planFor(d, B.periodOf(now, 20)).income).toBe(1000000); });
+  it('ticks and unticks a transfer, and moves the account with it', () => {
+    const d = make(); expect(B.toggleDone(d, 'save', p, now)).toBe(true); expect(B.worth(d.accounts[0]!)).toBe(200000);
+    expect(B.toggleDone(d, 'save', p, now)).toBe(true); expect(B.worth(d.accounts[0]!)).toBe(100000); expect(d.txs).toHaveLength(0);
+  });
+  it('sets a total over existing spending, up or down', () => {
+    const d = make(); B.putTx(d, { id: '1', date: now, amount: 5000, categoryId: 'food', note: '', source: 'quick' });
+    const spent = () => B.summarise(d, p, now).lines.find((l) => l.cat.id === 'food')!.spent;
+    B.setTotal(d, 'food', p, 20000, now); expect(spent()).toBe(20000); B.setTotal(d, 'food', p, 3000, now); expect(spent()).toBe(3000); expect(d.txs).toHaveLength(2);
+  });
+  it('separates growth from money put in', () => {
+    const d = make(), a = d.accounts[0]!; B.toggleDone(d, 'save', p, now); expect(B.growth(a)).toBeNull();
+    a.entries.push({ id: 'z', date: '2026-12-30', kind: 'balance', amount: 205000 }); expect(B.growth(a)).toBe(5000);
+  });
+  it('formats money', () => { expect(B.money(123456789).replace(/\u00a0/g, ' ')).toBe('R 1 234 567.89'); expect(B.money(-5000).replace(/\u00a0/g, ' ')).toBe('−R 50'); });
+  it('makes sample data that balances on any day', () => { for (let i = 0; i < 40; i++) { const t = B.addDays('2026-12-28', i), d = sample(t); expect(B.isData(d)).toBe(true); expect(B.summarise(d, B.periodOf(t, d.payday), t).unassigned).toBeGreaterThanOrEqual(0); } });
+});

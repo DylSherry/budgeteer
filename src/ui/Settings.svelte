@@ -1,0 +1,43 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { showDate, today } from '../lib/budget';
+  import * as vault from '../lib/vault';
+  import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
+  import { app, close, commit, leaveDemo, lockNow, open, saved, start, toast, view } from '../store.svelte';
+  let canBio = $state(false), bio = $state(vault.isBioOn()), busy = $state(''), update = $state<string | null>(null);
+  onMount(async () => { canBio = await vault.bioAvailable(); });
+  const run = async (what: string, f: () => Promise<void>) => { if (busy) return; busy = what; try { await f(); } catch (e) { const x = e as Error; if (x.name !== 'AbortError') toast(x.name === 'NotAllowedError' ? 'Cancelled.' : x.message); } busy = ''; };
+  const toggleBio = () => run('bio', async () => { await saved(); if (bio) await vault.turnOffBio(); else await vault.turnOnBio(); bio = vault.isBioOn(); });
+  const makeBackup = () => run('backup', async () => {
+    await saved(); const text = await vault.backup($state.snapshot(view.d) as typeof view.d), name = `budgeteer-backup-${today()}.txt`, file = new File([text], name, { type: 'text/plain' });
+    const ios = (navigator as { standalone?: boolean }).standalone === true;
+    if (ios && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else { const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); }
+    commit((d) => { d.lastBackup = app.now; }); toast(ios ? 'Backup shared' : 'Backup saved to your downloads');
+  });
+  const check = () => run('update', async () => { if (update) { await saved(); await installUpdate(); } update = await findUpdate(); if (!update) toast('You have the latest version'); });
+  const share = async () => { const r = await shareApp('Budgeteer'); if (r === 'copied') toast('Link copied'); if (r === 'failed') toast("Couldn't share the link"); };
+  const erase = () => open({ is: 'confirm', title: 'Erase everything?', body: 'This deletes your budget from this phone for good. Only a backup file can bring it back.', action: 'Erase everything', danger: true, run: async () => { await saved(); await vault.erase(); history.back(); app.data = null; app.sheets.length = 0; await start(); } });
+</script>
+{#if app.demo}
+  <p>You're looking at sample data. Security and backup settings appear once you set up your own budget.</p><button class="btn" style:margin="16px 0 28px" onclick={leaveDemo}>Set up my budget</button>
+{:else}
+  <h3>Budget</h3>
+  <label class="set"><span>Payday<small>Your budget starts over on this day</small></span><select value={view.d.payday} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.payday = n; }); }}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day' : n}</option>{/each}</select></label>
+  <h3>Security</h3>
+  {#if canBio || bio}<button class="set" role="switch" aria-checked={bio} disabled={!!busy} onclick={toggleBio}><span>Fingerprint unlock<small>Your passcode always works too</small></span><i class="sw" class:on={bio}></i></button>{/if}
+  <label class="set"><span>Lock after</span><select value={view.d.lockMinutes} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.lockMinutes = n; }); }}>{#each [1, 2, 5, 15] as n (n)}<option value={n}>{n} {n === 1 ? 'minute' : 'minutes'}</option>{/each}</select></label>
+  <button class="set" onclick={() => open({ is: 'passcode' })}>Change passcode</button><button class="set" onclick={() => { close(() => lockNow(true)); }}>Lock now</button>
+  <h3>Backup</h3>
+  <p class="soft">{view.d.lastBackup ? `Last backup ${showDate(view.d.lastBackup, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No backup yet.'} The file is encrypted and opens with your passcode. Keep a copy somewhere other than this phone.</p>
+  <button class="btn quiet" style:margin="14px 0 4px" disabled={!!busy} onclick={makeBackup}>Save a backup</button>
+{/if}
+<h3>App</h3>
+<button class="set" onclick={share}><span>Share the app<small>Only the link, never your data</small></span></button>
+<button class="set" disabled={!!busy} onclick={check}>{busy === 'update' ? 'Checking…' : update ? `Update to ${update}` : 'Check for updates'}</button>
+{#if !app.demo}<button class="set bad" onclick={erase}>Erase everything</button>{/if}
+<p class="ver">Version {VERSION}</p>
+<style>
+  h3 { margin: 26px 0 4px; font-size: 15px; color: var(--soft); } h3:first-child { margin-top: 6px; } .set { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; border-bottom: 1px solid var(--line); font-weight: 500; } .set small { display: block; color: var(--soft); font-size: 14px; font-weight: 400; } select { min-height: 44px; border: 0; background: none; text-align: right; color: var(--brand); font-weight: 600; } option { color: CanvasText; background: Canvas; }
+  .sw { width: 50px; height: 30px; border-radius: 15px; background: var(--sunk); position: relative; transition: background .2s; flex: none; } .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: translate .25s var(--ease); } .sw.on { background: var(--brand); } .sw.on::after { translate: 20px 0; } .ver { text-align: center; color: var(--soft); font-size: 14px; margin-top: 28px; }
+</style>

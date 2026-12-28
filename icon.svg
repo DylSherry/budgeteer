@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The days to payday: spent, then still to spend. Keep the drawing inside the middle 80%. Then: npm run icons -->
+  <rect width="512" height="512" fill="#0B5D46"/>
+  <g fill="#fff"><rect x="112" y="196" width="44" height="190" rx="12"/><rect x="173" y="262" width="44" height="124" rx="12"/><rect x="234" y="126" width="44" height="260" rx="12"/></g>
+  <g fill="#6FD3AE"><rect x="295" y="300" width="44" height="86" rx="12"/><rect x="356" y="300" width="44" height="86" rx="12"/></g>
+</svg>
