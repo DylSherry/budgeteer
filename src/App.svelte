@@ -23,7 +23,7 @@
   {/if}
 </div>
 {#each app.sheets as s, i (s.key)}<Sheets {s} top={i === app.sheets.length - 1} />{/each}
-{#if app.toast}<div class="toast mat" role="status" transition:fly={{ y: 24, duration: 220 }}><span>{app.toast.text}</span>{#if app.toast.undo}<button onclick={app.toast.undo}>Undo</button>{/if}</div>{/if}
+{#if app.toast}<div class="toast mat" role="status" transition:fly={{ y: 24, duration: 220 }}><span>{app.toast.text}</span>{#if app.toast.more}<button onclick={app.toast.more.run}>{app.toast.more.label}</button>{/if}{#if app.toast.undo}<button onclick={app.toast.undo}>Undo</button>{/if}</div>{/if}
 {#if app.covered}<div class="cover"><Wallet size={40} /></div>{/if}
 <style>
   nav, .plus { position: fixed; z-index: 10; bottom: calc(env(safe-area-inset-bottom) + 16px); height: 60px; } nav { left: max(16px, 50vw - 264px); width: calc(min(100vw, 560px) - 108px); display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; border-radius: 30px; }

@@ -101,3 +101,29 @@ describe('budget', () => {
   it('formats money', () => { expect(B.money(123456789).replace(/\u00a0/g, ' ')).toBe('R 1 234 567.89'); expect(B.money(-5000).replace(/\u00a0/g, ' ')).toBe('−R 50'); });
   it('makes sample data that balances on any day', () => { for (let i = 0; i < 40; i++) { const t = B.addDays('2026-12-28', i), d = sample(t); expect(B.isData(d)).toBe(true); expect(B.summarise(d, B.periodOf(t, d.payday), t).unassigned).toBeGreaterThanOrEqual(0); } });
 });
+
+describe('leftovers', () => {
+  const later = '2027-01-26', q = B.periodOf(later, 25);
+  const spent = () => { const d = make(); B.putTx(d, { id: '1', date: now, amount: 110050, categoryId: 'food', note: '', source: 'quick' }); return d; };
+  it('offers what was left, once', () => { const d = spent(); expect(B.leftover(d, now)).toBe(0); expect(B.leftover(d, later)).toBe(199900); B.settle(d, later, 199900, 'leave'); expect(B.leftover(d, later)).toBe(0); expect(B.summarise(d, q, later).left).toBe(310000); });
+  it('adds it to this month only, and can be changed', () => {
+    const d = spent(); B.settle(d, later, 199900, 'month'); expect(B.summarise(d, q, later)).toMatchObject({ left: 509900, carried: 199900 });
+    B.settle(d, later, 199900, 'leave'); expect(B.summarise(d, q, later).left).toBe(310000);
+  });
+  it('saves it without touching this month', () => {
+    const d = spent(); B.toggleDone(d, 'save', p, now); B.settle(d, later, 199900, { save: 'save' });
+    expect(B.worth(d.accounts[0]!)).toBe(100000 + 100000 + 199900); expect(B.summarise(d, q, later)).toMatchObject({ left: 310000, carried: 0 }); expect(B.summarise(d, p, later).left).toBe(50);
+  });
+  it('stays quiet without an earlier budget, or after a new balance', () => { const d = make(); expect(B.leftover(d, now)).toBe(0); B.editPlan(d, q, (x) => { x.asOf = later; }); expect(B.leftover(d, later)).toBe(0); });
+});
+describe('suggested amounts', () => {
+  it('fills only empty rows and never plans more than there is', () => {
+    const d = make(); d.plans['2026-12-25'] = { income: 1000000, alloc: { rent: 900000 } }; const a = B.suggestPlan(d, p, now);
+    expect(a.rent).toBeUndefined(); expect(a.food).toBeGreaterThan(0); expect(Object.values(a).reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(100000);
+  });
+  it('uses earlier spending when there is some', () => {
+    const d = make(); d.plans['2026-12-25'] = { income: 1000000, alloc: {} }; B.putTx(d, { id: '1', date: '2026-12-10', amount: 212300, categoryId: 'food', note: '', source: 'import', ref: 'x' });
+    expect(B.suggestPlan(d, p, now)).toEqual({ rent: 300000, food: 215000, save: 100000 });
+  });
+  it('gives nothing without money', () => { const d = make(); d.plans['2026-12-25'] = { income: 0, alloc: {} }; expect(B.suggestPlan(d, p, now)).toEqual({}); });
+});

@@ -1,9 +1,18 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { FileText } from '@lucide/svelte';
-  import { counts, hasPot, inPeriod, money, payFrom, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
+  import { counts, hasPot, inPeriod, isImported, money, payFrom, periodAt, putTx, removeTx, showDate, uid } from '../lib/budget';
   import { merchant, NeedsPassword, parseCsv, parsePdf, review, type Review } from '../lib/statement';
   import { app, close, commit, open, view } from '../store.svelte';
-  let rows = $state<Review[]>([]), busy = $state(false), error = $state(''), file = $state<File | null>(null), locked = $state(false), password = $state(''), replace = $state(true);
+  let rows = $state<Review[]>(pickUp()), busy = $state(false), error = $state(''), file = $state<File | null>(null), locked = $state(false), password = $state(''), replace = $state(true);
+  /** Carries on with a statement that was still being sorted. */
+  function pickUp(): Review[] {
+    const refs = new Set(view.d.txs.map((t) => t.ref)), live = new Set(view.d.categories.filter((c) => !c.archived).map((c) => c.id));
+    return ($state.snapshot(view.d.draft) as Review[] | undefined ?? []).map((r) => ({ ...r, categoryId: r.categoryId && live.has(r.categoryId) ? r.categoryId : null, ...(refs.has(r.ref) ? { include: false, why: 'imported' as const } : {}) }));
+  }
+  // Every choice is saved as it's made, so closing or locking loses nothing.
+  $effect(() => { const now = $state.snapshot(rows) as Review[]; if (now.length) untrack(() => { if (app.data && JSON.stringify(now) !== JSON.stringify(app.data.draft)) commit((d) => { d.draft = now; }); }); });
+  const discard = () => close(() => commit((d) => { delete d.draft; }, 'Import discarded'));
   async function read() {
     if (!file) return; busy = true; error = '';
     try {
@@ -27,6 +36,7 @@
   function add() {
     const list = $state.snapshot(picked), old = replace ? totals.map((t) => t.id) : [];
     close(() => commit((d) => {
+      delete d.draft; if (!d.txs.some(isImported)) d.backupDue = true;
       old.forEach((id) => removeTx(d, id));
       for (const r of list) { const goal = r.amount > 0 && hasPot(d.categories.find((c) => c.id === r.categoryId)); (goal ? payFrom : putTx)(d, { id: uid(), date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc.slice(0, 80), source: r.amount < 0 && d.categories.find((c) => c.id === r.categoryId)?.kind === 'save' ? 'back' : 'import', ref: r.ref }); const m = merchant(r.desc); if (r.categoryId && m) d.rules[m] = r.categoryId; }
       if (list.length && !list.some((r) => inPeriod(r, view.period))) app.viewing = list[0]!.date;
@@ -46,10 +56,10 @@
       <div class="item" class:off={!r.include}><input type="checkbox" aria-label="Include {r.desc}" bind:checked={r.include} /><div class="mid"><div class="top"><b>{r.desc}</b><span>{r.amount < 0 ? '+' : ''}{money(Math.abs(r.amount), true)}</span></div><div class="low"><small>{showDate(r.date)}{r.why ? `, ${WHY[r.why].toLowerCase()}` : ''}</small>{#if r.include}<select aria-label="Category for {r.desc}" class:none={!r.categoryId} value={r.categoryId ?? ''} onchange={(e) => { if (e.currentTarget.value === NEW) { e.currentTarget.value = r.categoryId ?? ''; open({ is: 'editCategory', made: (id) => choose(r, id) }); } else choose(r, e.currentTarget.value); }}><option value="">Choose category</option>{#each cats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}<option value={NEW}>+ New category</option></select>{/if}</div></div></div>
     {/each}
   </div>
-  <div class="foot">{#if before.length}<p class="soft" style:margin-bottom="10px">{before.length === picked.length ? 'All of these are' : `${before.length} of these ${before.length === 1 ? 'is' : 'are'}`} from before {view.waiting ? 'you entered your balance' : 'this month'}, so {before.length === 1 ? "it won't" : "they won't"} count against {view.waiting ? 'it' : 'this budget'}.</p>{/if}{#if totals.length}<label class="rep"><input type="checkbox" bind:checked={replace} /> Replace the totals you typed in, so nothing counts twice</label>{/if}<button class="btn" disabled={!picked.length} onclick={add}>Add {picked.length}, {money(picked.reduce((n, r) => n + r.amount, 0))}</button></div>
+  <div class="foot">{#if before.length}<p class="soft" style:margin-bottom="10px">{before.length === picked.length ? 'All of these are' : `${before.length} of these ${before.length === 1 ? 'is' : 'are'}`} from before {view.waiting ? 'you entered your balance' : 'this month'}, so {before.length === 1 ? "it won't" : "they won't"} count against {view.waiting ? 'it' : 'this budget'}.</p>{/if}{#if totals.length}<label class="rep"><input type="checkbox" bind:checked={replace} /> Replace the totals you typed in, so nothing counts twice</label>{/if}<button class="btn" disabled={!picked.length} onclick={add}>Add {picked.length}, {money(picked.reduce((n, r) => n + r.amount, 0))}</button><button class="btn quiet none-bg" onclick={discard}>Discard</button></div>
 {/if}
 <style>
   .pick { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 18px 0; padding: 34px 16px; border: 2px dashed var(--soft); border-radius: 18px; cursor: pointer; text-align: center; overflow-wrap: anywhere; } .pick:focus-within { border-color: var(--brand); }
   .item { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); } .item.off .mid { opacity: .55; } input[type=checkbox] { width: 24px; height: 24px; flex: none; accent-color: var(--brand); margin: 0; } .mid { flex: 1; min-width: 0; } .top, .low { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .top b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .top span { white-space: nowrap; font-weight: 600; } small { color: var(--soft); font-size: 14px; } select { max-width: 60%; min-height: 40px; border: 0; background: none; color: var(--soft); text-align: right; font-size: 15px; } .none { color: var(--brand); font-weight: 600; } option { color: CanvasText; background: Canvas; }
-  .rows { margin-top: 12px; } .foot { position: sticky; bottom: -20px; background: var(--card); padding: 12px 0 20px; } .rep { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; font-size: 15px; }
+  .none-bg { background: none; min-height: 44px; margin: 6px 0 -12px; } .rows { margin-top: 12px; } .foot { position: sticky; bottom: -20px; background: var(--card); padding: 12px 0 20px; } .rep { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; font-size: 15px; }
 </style>

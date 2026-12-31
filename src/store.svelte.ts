@@ -7,13 +7,13 @@ export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
 export type Sheet =
   | { is: 'add'; tx?: Tx; categoryId?: string } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
   | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
-  | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
+  | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
   | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };
 
 export const app = $state({
   screen: 'loading' as 'loading' | 'welcome' | 'locked' | 'open', data: null as Data | null, demo: false, bio: false,
   tab: 'budget' as Tab, sheets: [] as (Sheet & { key: number })[], now: today(), viewing: today(),
-  toast: null as { text: string; undo?: () => void } | null, covered: false, saving: 0, askBio: true,
+  toast: null as { text: string; undo?: () => void; more?: { label: string; run: () => void } } | null, /** Locked in the middle of an import, so open it again afterwards. */ resume: false, covered: false, saving: 0, askBio: true,
 });
 export const view = {
   get d() { return app.data!; },
@@ -28,6 +28,9 @@ export const view = {
 
 let toastTimer = 0;
 export function toast(text: string, undo?: () => void) { clearTimeout(toastTimer); app.toast = { text, undo }; toastTimer = window.setTimeout(() => { app.toast = null; }, undo ? 6000 : 3500); }
+
+/** Changes what the message says and keeps its Undo. */
+export function say(text: string, more?: { label: string; run: () => void }) { if (app.toast) { app.toast.text = text; app.toast.more = more; } else toast(text); }
 
 // Saving: one write at a time, always the newest data.
 let queued = false, chain: Promise<void> = Promise.resolve();
@@ -58,15 +61,18 @@ export function closeAll() { if (app.sheets.length) history.go(-app.sheets.lengt
 /** Swaps the sheet on top for another. */
 export function swap(s: Sheet) { app.sheets[app.sheets.length - 1] = { ...s, key: ++key }; }
 let after: (() => void) | undefined;
+// After a restart no sheet is open, whatever the browser's history still says.
+history.replaceState({ depth: 0 }, '');
 window.addEventListener('popstate', (e) => { const depth = (e.state as { depth?: number } | null)?.depth ?? 0; if (depth < app.sheets.length) app.sheets.length = depth; else if (depth > app.sheets.length) history.go(app.sheets.length - depth); const run = after; after = undefined; run?.(); });
 
-export function enter(d: Data) { app.data = d; app.demo = false; app.now = app.viewing = today(); app.tab = 'budget'; app.screen = 'open'; app.covered = false; }
+export function enter(d: Data) { app.data = d; app.demo = false; app.now = app.viewing = today(); app.tab = 'budget'; app.screen = 'open'; app.covered = false; if (app.resume && d.draft?.length) { app.tab = 'spending'; open({ is: 'import' }); } app.resume = false; }
 export function startDemo() { enter(sample(today())); app.demo = true; }
 export async function leaveDemo() { closeAll(); app.data = null; app.demo = false; await start(); }
 export async function start() { const s = await vault.status(); app.bio = s.bio; app.screen = s.exists ? 'locked' : 'welcome'; }
 /** byHand: the user locked it, so don't ask for a fingerprint straight away. */
 export function lockNow(byHand = false) {
   if (app.demo || app.screen !== 'open') return;
+  app.resume = app.sheets.some((s) => s.is === 'import');
   closeAll(); app.sheets.length = 0; app.bio = vault.isBioOn(); app.data = null; app.askBio = !byHand; app.screen = 'locked'; app.covered = false;
   // Let a save that has already started finish before the key goes.
   void chain.then(() => { if (app.screen === 'locked') vault.lock(); });

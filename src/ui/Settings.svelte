@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { comingPaydays, firstPay, isWaiting, setBalance, setFirstPay, setPayday, showDate, today } from '../lib/budget';
+  import { comingPaydays, firstPay, isWaiting, setBalance, setFirstPay, setPayday, showDate } from '../lib/budget';
   import * as vault from '../lib/vault';
+  import { makeBackup } from '../backup.svelte';
   import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
   import { app, close, commit, leaveDemo, lockNow, open, saved, start, toast, view } from '../store.svelte';
   const FIREFOX = /firefox/i.test(navigator.userAgent), SWITCH = `${FIREFOX ? 'Firefox' : 'This browser'} can't open encrypted data with a fingerprint on this phone. Chrome or Samsung Internet should. To move, save a backup here and restore it there.`;
@@ -22,13 +23,6 @@
     catch (e) { const x = e as Error; bioNote = x instanceof vault.NoSecret || x.name === 'NotSupportedError' ? SWITCH : `It didn't turn on (${x.name}). Try again, or use your passcode. ${FIREFOX ? SWITCH : ''}`; }
     clearTimeout(giveUp); bio = vault.isBioOn(); busy = '';
   }
-  const makeBackup = () => run('backup', async () => {
-    await saved(); const text = await vault.backup($state.snapshot(view.d) as typeof view.d), name = `budgeteer-backup-${today()}.txt`, file = new File([text], name, { type: 'text/plain' });
-    const ios = (navigator as { standalone?: boolean }).standalone === true;
-    if (ios && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-    else { const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); }
-    commit((d) => { d.lastBackup = app.now; }); toast(ios ? 'Backup shared' : 'Backup saved to your downloads');
-  });
   const check = () => run('update', async () => { if (update) { await saved(); await installUpdate(); } update = await findUpdate(); if (!update) toast('You have the latest version'); });
   const share = async () => { const r = await shareApp('Budgeteer'); if (r === 'copied') toast('Link copied'); if (r === 'failed') toast("Couldn't share the link"); };
   const erase = () => open({ is: 'confirm', title: 'Erase everything?', body: 'This deletes your budget from this phone for good. Only a backup file can bring it back.', action: 'Erase everything', danger: true, run: async () => { await saved(); await vault.erase(); history.back(); app.data = null; app.sheets.length = 0; await start(); } });
@@ -45,7 +39,7 @@
   <button class="set" onclick={() => open({ is: 'passcode' })}>Change passcode</button><button class="set" onclick={() => { close(() => lockNow(true)); }}>Lock now</button>
   <h3>Backup</h3>
   <p class="soft">{view.d.lastBackup ? `Last backup ${showDate(view.d.lastBackup, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No backup yet.'} The file is encrypted and opens with your passcode. Keep a copy somewhere other than this phone.</p>
-  <button class="btn quiet" style:margin="14px 0 4px" disabled={!!busy} onclick={makeBackup}>Save a backup</button>
+  <button class="btn quiet" style:margin="14px 0 4px" onclick={makeBackup}>Save a backup</button>
 {/if}
 <h3>App</h3>
 <button class="set" onclick={share}><span>Share the app<small>Only the link, never your data</small></span></button>

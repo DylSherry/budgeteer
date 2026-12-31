@@ -1,4 +1,5 @@
 /** Budget maths. Money is always whole cents. Dates are 'YYYY-MM-DD' in local time. */
+import type { Review } from './statement';
 import type { Pay } from './tax';
 /** Goals and yearly expenses each have a pot that fills up month by month. */
 export type Kind = 'bill' | 'yearly' | 'everyday' | 'save' | 'goal';
@@ -17,6 +18,14 @@ export interface Data {
   /** Set when the first pay is still coming: money has to last from this date to payday in that month ('2027-01'). */
   first?: { from: string; month: string };
   categories: Category[]; plans: Record<string, Plan>; txs: Tx[]; accounts: Account[]; rules: Record<string, string>;
+  /** A statement that's still being sorted. Kept here so locking or closing doesn't lose it. */
+  draft?: Review[];
+  /** Set when something worth keeping hasn't been backed up yet. */
+  backupDue?: boolean;
+  /** Money brought over from the month before, by the start of the period it was added to. */
+  carried?: Record<string, number>;
+  /** Start of the last period whose leftover money was dealt with. */
+  settled?: string;
 }
 export interface Period { start: string; end: string; days: number }
 
@@ -113,7 +122,7 @@ export function setPayday(d: Data, payday: number, now: string) {
 
 export const inPeriod = (t: { date: string }, p: Period) => t.date >= p.start && t.date <= p.end;
 export interface Line { cat: Category; alloc: number; spent: number; left: number }
-export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigned: number; uncategorised: number; left: number; daysLeft: number; elapsed: number; perDay: number; everydayPlan: number; everydaySpent: number; back: number }
+export interface Summary { plan: Plan; lines: Line[]; planned: number; unassigned: number; uncategorised: number; left: number; daysLeft: number; elapsed: number; perDay: number; everydayPlan: number; everydaySpent: number; back: number; carried: number }
 export function summarise(d: Data, p: Period, now: string): Summary {
   const plan = planFor(d, p), spent = new Map<string | null, number>();
   let back = 0;
@@ -126,13 +135,57 @@ export function summarise(d: Data, p: Period, now: string): Summary {
   const everyday = lines.filter((l) => l.cat.kind === 'everyday');
   // Going over on a bill or saving more than planned leaves less for everyday spending.
   const over = lines.filter((l) => l.cat.kind !== 'everyday').reduce((n, l) => n + Math.max(0, -l.left), 0);
-  const left = everyday.reduce((n, l) => n + l.left, 0) - uncategorised - over + back;
+  const carried = carriedIn(d, p), left = everyday.reduce((n, l) => n + l.left, 0) - uncategorised - over + back + carried;
   const daysLeft = now > p.end ? 0 : now < p.start ? p.days : dayDiff(now, p.end) + 1;
   return {
-    plan, lines, planned, back, unassigned: plan.income - planned, uncategorised, left, daysLeft, elapsed: p.days - daysLeft,
+    plan, lines, planned, back, carried, unassigned: plan.income - planned, uncategorised, left, daysLeft, elapsed: p.days - daysLeft,
     perDay: daysLeft ? Math.max(0, Math.floor(left / daysLeft)) : 0,
     everydayPlan: everyday.reduce((n, l) => n + l.alloc, 0), everydaySpent: everyday.reduce((n, l) => n + l.spent, 0) + uncategorised,
   };
+}
+const carriedIn = (d: Data, p: Period) => Object.entries(d.carried ?? {}).reduce((n, [k, v]) => (k >= p.start && k <= p.end ? n + v : n), 0);
+/** Whole rands left over from the month before, until someone says what should happen to them. */
+export function leftover(d: Data, now: string): number {
+  const p = periodAt(d, now), q = periodAt(d, addDays(p.start, -1));
+  // A balance typed in this month already has the leftovers in it.
+  if ((d.settled && d.settled >= p.start) || isHistory(d, q) || (planFor(d, p).asOf ?? '') >= p.start) return 0;
+  const s = summarise(d, q, now);
+  return s.everydayPlan ? Math.max(0, Math.floor(s.left / 100) * 100) : 0;
+}
+/** Adds leftover money to this month, puts it in a savings or goal category, or leaves it out. */
+export function settle(d: Data, now: string, amount: number, to: 'month' | 'leave' | { save: string }) {
+  const p = periodAt(d, now);
+  d.settled = p.start;
+  if (d.carried) for (const k of Object.keys(d.carried)) if (k >= p.start && k <= p.end) delete d.carried[k];
+  if (to === 'month') d.carried = { ...d.carried, [p.start]: amount };
+  else if (to !== 'leave') {
+    // It's last month's money, so it counts there, but it reaches the account today.
+    const id = uid(); putTx(d, { id, date: addDays(p.start, -1), amount, categoryId: to.save, note: 'Left from last month', source: hasPot(d.categories.find((c) => c.id === to.save)) ? 'put' : 'quick' });
+    for (const a of d.accounts) for (const e of a.entries) if (e.txId === id) e.date = now;
+  }
+}
+
+/** Rough shares of take-home pay to start from, in percent. */
+const SHARES: Record<string, number> = { home: 30, power: 4, phone: 3, shield: 4, repeat: 1.5, gym: 2.5, cart: 14, car: 9, food: 5, fun: 4, clothes: 3, health: 3, selfcare: 2, sport: 2, hockey: 2, climbing: 2, gift: 1.5 };
+/** Starting amounts for categories that have none: what was spent before, or else a rough share of the money. Never more than what's still unplanned. */
+export function suggestPlan(d: Data, p: Period, now: string): Record<string, number> {
+  const plan = planFor(d, p), wait = isWaiting(d, now) && p.start === periodAt(d, now).start;
+  const live = d.categories.filter((c) => !c.archived), empty = live.filter((c) => !plan.alloc[c.id] && (!wait || c.kind === 'everyday'));
+  const room = plan.income - live.reduce((n, c) => n + (plan.alloc[c.id] ?? 0), 0), saves = live.filter((c) => c.kind === 'save').length;
+  if (room <= 0 || !empty.length) return {};
+  const real = d.txs.filter((t) => t.categoryId && t.source !== 'back' && t.source !== 'use');
+  const months: Tx[][] = [];
+  for (let q = periodAt(d, addDays(periodAt(d, now).start, -1)), i = 0; i < 3; i++, q = periodAt(d, addDays(q.start, -1))) { const txs = real.filter((t) => inPeriod(t, q)); if (txs.length) months.push(txs); }
+  const before = (c: Category) => (months.length ? months.flat().reduce((n, t) => (t.categoryId === c.id ? n + t.amount : n), 0) / months.length : 0);
+  const want = empty.map((c) => {
+    const past = before(c);
+    return { c, n: c.fund ? monthlyNeed(d, c, p) ?? 0 : past > 0 ? Math.ceil(past / 5000) * 5000 : plan.income * (c.kind === 'save' ? 10 / saves : SHARES[c.icon] ?? 3) / 100 };
+  });
+  const total = want.reduce((n, w) => n + w.n, 0);
+  if (!total) return {};
+  // Before a first pay, only everyday spending is planned, so it shares all the money.
+  const scale = wait ? room / total : Math.min(1, room / total);
+  return Object.fromEntries(want.map(({ c, n }) => [c.id, c.fund && scale === 1 ? n : Math.floor((n * scale) / 5000) * 5000] as const).filter(([, n]) => n > 0));
 }
 /** Everyday spending on each day of the period. */
 export function daily(d: Data, p: Period): number[] {
