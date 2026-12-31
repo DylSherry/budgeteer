@@ -127,3 +127,10 @@ describe('suggested amounts', () => {
   });
   it('gives nothing without money', () => { const d = make(); d.plans['2026-12-25'] = { income: 0, alloc: {} }; expect(B.suggestPlan(d, p, now)).toEqual({}); });
 });
+
+describe('bill days', () => {
+  const on = (day: number, at = now, q = p) => B.dueOn({ id: 'x', name: '', icon: '', kind: 'bill', day }, q, at);
+  it('finds the date inside the period', () => { expect(on(1)).toBe('2027-01-01'); expect(on(26)).toBe('2026-12-26'); expect(on(24)).toBe('2027-01-24'); expect(B.dueOn({ id: 'x', name: '', icon: '', kind: 'bill' }, p, now)).toBeNull(); });
+  it('uses the last day of short months', () => expect(on(31, '2027-02-26', B.periodOf('2027-02-26', 25))).toBe('2027-02-28'));
+  it('always finds one date for every day and payday', () => { for (let pay = 1; pay <= 31; pay++) for (let day = 1; day <= 31; day++) for (const at of ['2027-01-15', '2027-02-27', '2027-03-01', '2028-02-29']) { const q = B.periodOf(at, pay), d = on(day, at, q); if (d) expect(d >= q.start && d <= q.end).toBe(true); else expect(q.days).toBeLessThan(31); } });
+});

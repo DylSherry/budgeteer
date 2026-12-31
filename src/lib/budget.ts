@@ -5,7 +5,7 @@ import type { Pay } from './tax';
 export type Kind = 'bill' | 'yearly' | 'everyday' | 'save' | 'goal';
 export const hasPot = (c?: { kind: Kind }) => c?.kind === 'goal' || c?.kind === 'yearly';
 export interface Fund { target: number; by?: string; yearly?: boolean; start: number }
-export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean; fund?: Fund }
+export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean; fund?: Fund; /** Day of the month a bill comes off. 31 is the last day. */ day?: number }
 /** income is take-home pay. pay is what it was worked out from, if it was entered before tax. */
 export interface Plan { income: number; /** income is what was in the account on this day, so earlier spending is already out of it. */ asOf?: string; pay?: Pay; alloc: Record<string, number> }
 /** 'put' and 'tick' fill a goal, and 'use' spends what's in it, so it doesn't count against the month. 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
@@ -24,6 +24,8 @@ export interface Data {
   backupDue?: boolean;
   /** Money brought over from the month before, by the start of the period it was added to. */
   carried?: Record<string, number>;
+  /** The mark on the lines has been explained. */
+  knowsMark?: boolean;
   /** Start of the last period whose leftover money was dealt with. */
   settled?: string;
 }
@@ -37,7 +39,7 @@ const parts = (s: string) => s.split('-').map(Number) as [number, number, number
 const ms = (s: string) => { const [y, m, d] = parts(s); return Date.UTC(y, m - 1, d); };
 export const addDays = (s: string, n: number) => { const [y, m, d] = parts(s); return iso(y, m - 1, d + n); };
 export const dayDiff = (a: string, b: string) => Math.round((ms(b) - ms(a)) / 864e5);
-export const showDate = (s: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Intl.DateTimeFormat('en-ZA', { ...o, timeZone: 'UTC' }).format(ms(s));
+export const showDate = (s: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Intl.DateTimeFormat('en-ZA', { ...o, timeZone: 'UTC' }).format(ms(s)).replace(/\b0(?=\d\b)/, '');
 
 /** Payday in a given month. Payday 31 means the last day of shorter months. */
 const paydayIn = (y: number, m: number, payday: number) => { const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return iso(y, m, Math.min(payday, last)); };
@@ -118,6 +120,14 @@ export function setPayday(d: Data, payday: number, now: string) {
   const pay = firstPay(next)! > now ? firstPay(next)! : comingPaydays(payday, now, 1)[0]!;
   for (const k of Object.keys(d.plans)) if (k >= from) delete d.plans[k];
   d.payday = payday; d.first = { from, month: pay.slice(0, 7) }; d.plans[from] = hand; d.plans[pay] = salary;
+}
+
+/** When a bill comes off in a period: the next time, or the last one if they've all passed. */
+export function dueOn(c: Category, p: Period, now: string): string | null {
+  if (!c.day) return null;
+  const [y, m] = parts(p.start), dates: string[] = [];
+  for (let i = 0, d = paydayIn(y, m - 1, c.day); d <= p.end; d = paydayIn(y, m - 1 + ++i, c.day)) if (d >= p.start) dates.push(d);
+  return dates.find((d) => d >= now) ?? dates.at(-1) ?? null;
 }
 
 export const inPeriod = (t: { date: string }, p: Period) => t.date >= p.start && t.date <= p.end;

@@ -7,8 +7,9 @@ export const STARTERS: { name: string; icon: string; kind: Kind }[] = [
 ];
 export function sample(now: string): Data {
   const d = emptyData(now), pick = (names: string[]) => names.map((n) => ({ id: uid(), ...STARTERS.find((s) => s.name === n)! }));
-  d.payday = 15; d.lastBackup = now;
+  d.payday = 15; d.lastBackup = now; d.knowsMark = true;
   d.categories = pick(['Rent', 'Phone and data', 'Subscriptions', 'Groceries', 'Transport', 'Eating out', 'Fun']);
+  for (const [n, day] of [['Rent', 16], ['Phone and data', 20], ['Subscriptions', 5]] as const) d.categories.find((c) => c.name === n)!.day = day;
   const id = (n: string) => d.categories.find((c) => c.name === n)!.id, p = periodOf(now, d.payday);
   const months = (n: number) => addDays(now, -30 * n);
   const account = (name: string, type: 'savings' | 'taxfree' | 'investment', values: number[], inn: number) => {

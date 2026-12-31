@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Check, ChevronRight, Settings } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronRight, Pencil, Settings } from '@lucide/svelte';
   import { slide } from 'svelte/transition';
-  import { dayDiff, hasPot, inPot, leftover, money, pace, rands, showDate, toggleDone, type Line } from '../lib/budget';
+  import { dayDiff, dueOn, hasPot, inPot, money, pace, rands, showDate, toggleDone, type Line } from '../lib/budget';
   import { app, commit, open, view } from '../store.svelte';
-  import { makeBackup } from '../backup.svelte';
+  import { todos } from '../todo';
   import Icon, { hue } from './Icon.svelte';
   import Months from './Months.svelte';
   import Runway from './Runway.svelte';
@@ -13,38 +13,51 @@
   const everyday = $derived(of('everyday')), month = $derived(s.daysLeft ? Math.min(100, (s.elapsed + 1) / p.days * 100) : 100);
   const pool = $derived(s.everydayPlan + s.back + s.carried), used = $derived(pool > 0 ? Math.min(100, Math.max(0, (1 - s.left / pool) * 100)) : s.left < 0 ? 100 : 0);
   const hot = $derived(!past && (s.left < 0 || (s.daysLeft > 0 && s.elapsed >= 3 && used > month * 1.15)));
-  const started = $derived(view.d.txs.length > 0 || Object.values(view.d.plans).some((x) => Object.values(x.alloc).some((n) => n > 0)));
-  const stale = $derived(!app.demo && (view.d.lastBackup ? !!view.d.backupDue || dayDiff(view.d.lastBackup, app.now) >= 30 : started));
-  const over = $derived(view.isNow ? leftover(view.d, app.now) : 0), draft = $derived(view.d.draft?.filter((r) => r.include).length ?? 0);
+  const todo = $derived(todos());
+  // Changes to an earlier month have to be asked for each time.
+  $effect(() => { void p.start; app.editPast = false; return () => { app.editPast = false; }; });
   /** Rows leave out the R, since everything here is money. */
   const plain = (c: number) => rands(c).replace('R\u00a0', '');
-  const due = (l: Line) => !!l.cat.fund?.by && view.isNow && dayDiff(app.now, l.cat.fund.by) <= 30;
+  const isDone = (l: Line) => l.left <= 0 && (l.alloc > 0 || l.spent > 0);
+  /** The date to show under a name: a bill's day, or a yearly cost that's nearly due. */
+  function due(l: Line): string | null {
+    if (!view.isNow || isDone(l)) return null;
+    if (l.cat.kind === 'bill') return l.alloc ? dueOn(l.cat, p, app.now) : null;
+    return l.cat.fund?.by && dayDiff(app.now, l.cat.fund.by) <= 30 ? l.cat.fund.by : null;
+  }
+  const when = (d: string) => (d === app.now ? 'Due today' : dayDiff(app.now, d) === 1 ? 'Due tomorrow' : d < app.now ? `Was due ${showDate(d)}` : `Due ${showDate(d)}`);
+  /** Bills with a date come first, soonest at the top. */
+  const byDate = (lines: Line[]) => [...lines].sort((a, b) => (due(a) ?? '9').localeCompare(due(b) ?? '9'));
+  let shown = $state<Record<string, boolean>>({}), just = $state<string[]>([]);
   const word = (l: Line) => (l.cat.kind === 'save' ? 'moved' : hasPot(l.cat) ? 'set aside' : 'paid');
   const rest = (lines: Line[]) => lines.reduce((n, l) => n + Math.max(0, l.left), 0);
   let days = $state(false);
-  function tick(l: Line) { let ok = true; const done = l.left <= 0; commit((d) => { ok = toggleDone(d, l.cat.id, p, app.now); }, `${l.cat.name} ${done ? 'unticked' : word(l)}`); if (!ok) { app.toast = null; open({ is: 'category', id: l.cat.id }); } }
+  function tick(l: Line) { if (!isDone(l)) { const id = l.cat.id; just.push(id); setTimeout(() => { just = just.filter((x) => x !== id); }, 700); } let ok = true; const done = l.left <= 0; commit((d) => { ok = toggleDone(d, l.cat.id, p, app.now); }, `${l.cat.name} ${done ? 'unticked' : word(l)}`); if (!ok) { app.toast = null; open({ is: 'category', id: l.cat.id }); } }
 </script>
 {#snippet line(value: number, mark: number | null, warn: boolean)}<span class="track" class:hot={warn}><i style:width="{Math.min(100, Math.max(0, value))}%"></i>{#if mark !== null}<u style:left="{mark}%"></u>{/if}</span>{/snippet}
+{#snippet item(l: Line)}{@const done = isDone(l)}{@const f = l.cat.fund}{@const on = due(l)}
+  <div class="row" class:done={done && !past}><button class="open" onclick={() => open({ is: 'category', id: l.cat.id })}><span class="ico" style:--k={hue(l.cat.icon)}><Icon name={l.cat.icon} /></span>
+    <span class="mid"><span class="top"><b>{l.cat.name}</b>{#if l.alloc || l.spent}<span class="num">{plain(!past && l.left > 0 ? l.left : l.spent)}</span>{/if}</span>{#if f && !past}{@render line(inPot(view.d, l.cat) / f.target * 100, null, false)}{/if}{#if on}<small class:hot={f || on < app.now}>{when(on)}</small>{/if}</span></button>
+    {#if !past && (l.alloc || l.spent)}{#if view.fixed}<span class="tick still" class:done>{#if done}<span><Check size={15} strokeWidth={3} /></span>{/if}</span>{:else}<button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {word(l)}" onclick={() => tick(l)}><span><Check size={15} strokeWidth={3} /></span></button>{/if}{/if}</div>
+{/snippet}
 <div class="glow" class:hot></div>
 <div class="page">
   <header>
     <div class="when"><Months quiet title /></div>
+    {#if !view.isNow && !past}<button class="icon-btn edit" aria-label="Change this month" aria-pressed={app.editPast} onclick={() => { app.editPast = !app.editPast; }}><Pencil size={19} strokeWidth={1.75} /></button>{/if}
     <button class="icon-btn" aria-label="Settings" onclick={() => open({ is: 'settings' })}><Settings size={21} strokeWidth={1.75} /></button>
   </header>
 
   <button class="hero" aria-expanded={days} aria-label="{past ? 'Spent' : 'Left to spend'}: {rands(past ? s.everydaySpent : s.left)}. Show each day" onclick={() => { days = !days; }}>
     <span class="big" class:bad={s.left < 0 && !past}>{rands(past ? s.everydaySpent : s.left)}</span>
     {#if !past}{@render line(used, s.daysLeft ? month : null, hot)}
-      <span class="foot"><span>{s.daysLeft ? (s.left < 0 ? 'Over' : `${rands(s.perDay)} a day`) : 'Left over'}</span>{#if s.daysLeft}<span>{s.daysLeft} {s.daysLeft === 1 ? 'day' : 'days'}</span>{/if}</span>{:else}<span class="foot one">Before your budget</span>{/if}
+      <span class="foot"><span>{s.daysLeft ? (s.left < 0 ? 'Over' : `${rands(s.perDay)} a day`) : 'Left over'}</span><i class="more" class:up={days}><ChevronDown size={18} /></i>{#if s.daysLeft}<span>{s.daysLeft} {s.daysLeft === 1 ? 'day' : 'days'}</span>{/if}</span>{:else}<span class="foot one">Before your budget<i class="more" class:up={days}><ChevronDown size={18} /></i></span>{/if}
   </button>
+  {#if view.isNow && !view.d.knowsMark && s.everydaySpent > 0 && s.elapsed}<button class="tip" onclick={() => commit((d) => { d.knowsMark = true; })}><span>The small mark is today. Keep the line behind it and your money lasts.</span><b>Got it</b></button>{/if}
   {#if days}<div transition:slide={{ duration: 260 }}><Runway />{#if s.carried && view.isNow}<button class="carried" onclick={() => open({ is: 'leftover' })}>{rands(s.carried)} came from last month</button>{/if}</div>{/if}
 
-  {#if over}<button class="note" onclick={() => open({ is: 'leftover' })}>{rands(over)} left from last month<ChevronRight size={18} /></button>{/if}
-  {#if view.d.draft?.length}<button class="note" onclick={() => open({ is: 'import' })}>{draft ? `Finish importing ${draft}` : 'Finish importing'}<ChevronRight size={18} /></button>{/if}
-  {#if view.waiting && !s.plan.income}<button class="note" onclick={() => { app.tab = 'plan'; }}>Add what you have to live on<ChevronRight size={18} /></button>{/if}
-  {#if s.unassigned && view.isNow && s.plan.income}<button class="note" class:over={s.unassigned < 0} onclick={() => { app.tab = 'plan'; }}>{s.unassigned > 0 ? `${rands(s.unassigned)} unplanned` : `Plan is ${rands(-s.unassigned)} too much`}<ChevronRight size={18} /></button>{/if}
-  {#if s.uncategorised && !past}<button class="note" onclick={() => { app.tab = 'spending'; }}>{money(s.uncategorised)} uncategorised<ChevronRight size={18} /></button>{/if}
-  {#if stale}<button class="note" onclick={makeBackup}>Save a backup<ChevronRight size={18} /></button>{/if}
+  {#if todo.length === 1}{@const t = todo[0]!}<button class="note" class:over={t.hot} onclick={t.run}>{t.text}<ChevronRight size={18} /></button>
+  {:else if todo.length}<button class="note" class:over={todo[0]!.hot} onclick={() => open({ is: 'todo' })}>{todo.length} things to sort out<ChevronRight size={18} /></button>{/if}
 
   <div class="sect first"><h2>Everyday</h2>{#if everyday.length}<span>{past ? 'spent' : 'left'}</span>{/if}</div>
   <div class="list">
@@ -56,20 +69,21 @@
     {:else}<div class="empty">{#if past}Nothing here{:else}<button class="btn" onclick={() => { app.tab = 'plan'; }}>Plan your spending</button>{/if}</div>{/each}
   </div>
 
-  {#each groups as g (g.id)}{#if g.lines.length}
-    <div class="sect"><h2>{g.title}</h2>{#if !past && rest(g.lines)}<span>{rands(rest(g.lines))} {g.id === 'bills' ? 'to pay' : 'to go'}</span>{/if}</div>
+  {#each groups as g (g.id)}{#if g.lines.length}{@const fold = past ? [] : g.lines.filter((l) => isDone(l) && !just.includes(l.cat.id))}{@const live = byDate(g.lines.filter((l) => !fold.includes(l)))}
+    <div class="sect"><h2>{g.title}</h2>{#if !past && rest(g.lines)}<span>{rands(rest(g.lines))} {g.id === 'bills' ? (view.isNow ? 'to pay' : 'not paid') : view.isNow ? 'to go' : 'not done'}</span>{/if}</div>
     <div class="list">
-      {#each g.lines as l (l.cat.id)}{@const done = l.left <= 0 && (l.alloc > 0 || l.spent > 0)}{@const f = l.cat.fund}
-        <div class="row" class:done={done && !past}><button class="open" onclick={() => open({ is: 'category', id: l.cat.id })}><span class="ico" style:--k={hue(l.cat.icon)}><Icon name={l.cat.icon} /></span>
-          <span class="mid"><span class="top"><b>{l.cat.name}</b>{#if l.alloc || l.spent}<span class="num">{plain(!past && l.left > 0 ? l.left : l.spent)}</span>{/if}</span>{#if f && !past}{@render line(inPot(view.d, l.cat) / f.target * 100, null, false)}{#if due(l)}<small class="hot">Due {showDate(f.by!)}</small>{/if}{/if}</span></button>
-          {#if !past && (l.alloc || l.spent)}<button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {word(l)}" onclick={() => tick(l)}><span><Check size={15} strokeWidth={3} /></span></button>{/if}</div>
-      {/each}
+      {#each live as l (l.cat.id)}<div class="part" out:slide={{ duration: 240 }}>{@render item(l)}</div>{/each}
+      {#if fold.length}<button class="row folded" aria-expanded={!!shown[g.id]} onclick={() => { shown[g.id] = !shown[g.id]; }}><span class="ico"><Check size={18} strokeWidth={2.5} /></span><span class="mid"><b>{fold.length} done</b></span><i class="more" class:up={shown[g.id]}><ChevronDown size={18} /></i></button>
+        {#if shown[g.id]}<div transition:slide={{ duration: 240 }}>{#each fold as l (l.cat.id)}<div class="part">{@render item(l)}</div>{/each}</div>{/if}{/if}
     </div>
   {/if}{/each}
 </div>
 <style>
   .glow { position: absolute; inset: 0 0 auto; height: 440px; pointer-events: none; background: radial-gradient(80% 100% at 50% 0, color-mix(in srgb, var(--brand) 20%, transparent), transparent); transition: opacity .4s; } .glow.hot { background: radial-gradient(80% 100% at 50% 0, color-mix(in srgb, var(--hot) 22%, transparent), transparent); }
-  .page { position: relative; } header { margin-bottom: 0 !important; } .when { display: flex; align-items: center; margin-left: -12px; } .carried { display: block; margin: 0 auto; min-height: 44px; color: var(--brand); font-size: 15px; font-weight: 550; } header > .icon-btn { margin-right: -10px; }
+  .page { position: relative; } header { margin-bottom: 0 !important; } .when { display: flex; align-items: center; margin-left: -12px; } .carried { display: block; margin: 0 auto; min-height: 44px; color: var(--brand); font-size: 15px; font-weight: 550; } .edit { margin-left: auto; } .edit[aria-pressed=true] { color: var(--brand); background: var(--tint); } header > .icon-btn:last-child { margin-right: -10px; }
+  .more { display: grid; place-items: center; color: var(--soft); transition: rotate .25s var(--ease); } .more.up { rotate: 180deg; } .foot.one .more { margin-left: 6px; }
+  .tip { display: flex; align-items: center; gap: 16px; width: 100%; margin-top: 8px; padding: 12px 18px; border-radius: 24px; background: var(--card); font-size: 15px; } .tip b { color: var(--brand); font-weight: 600; white-space: nowrap; }
+  .part { position: relative; } .part + .part::before, .part + .folded::before, .folded + div .part::before { content: ''; position: absolute; z-index: 1; top: 0; left: 68px; right: 16px; border-top: 1px solid var(--line); } .folded b { color: var(--soft); } .folded .more { margin-right: 6px; }
   .hero { display: block; width: 100%; padding: 26px 8px 10px; text-align: center; border-radius: 24px; } .big { display: block; font-size: clamp(52px, 16vw, 66px); font-weight: 600; letter-spacing: -.045em; line-height: 1; margin-bottom: 28px; } .hero .track { height: 8px; }
   .foot { display: flex; justify-content: space-between; color: var(--soft); font-size: 15px; margin-top: 12px; } .foot.one { justify-content: center; margin-top: -14px; }
   .track { display: block; position: relative; height: 4px; border-radius: 9px; background: var(--track); } .track i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--brand); transition: width .6s var(--ease), background .3s; } .track.hot i { background: var(--hot); } .track u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--card); } .hero .track u { top: -4px; bottom: -4px; box-shadow: none; } .row .track { margin-top: 9px; } .row .track u { background: var(--soft); }

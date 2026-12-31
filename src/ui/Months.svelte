@@ -10,5 +10,5 @@
   <svelte:element this={title ? 'h1' : 'span'} class:vh={quiet && view.isNow} class="dates">{showDate(p.start)} to {showDate(p.end)}</svelte:element>
   {#if !view.isNow}<button class="icon-btn" aria-label="Next month" onclick={() => { app.viewing = addDays(p.end, 1); if (view.isNow) app.viewing = app.now; }}><ChevronRight size={21} /></button>{/if}</div>
 <style>
-  .when { display: flex; align-items: center; } .dates:not(.vh) { font-size: 16px !important; letter-spacing: 0 !important; font-weight: 500; margin: 0 !important; } .icon-btn:disabled { display: none; }
+  .when { display: flex; align-items: center; } .dates:not(.vh) { font-size: 16px !important; letter-spacing: 0 !important; font-weight: 500; margin: 0 !important; } .icon-btn:disabled { display: none; } .icon-btn:disabled + .dates { padding-left: 16px; }
 </style>
