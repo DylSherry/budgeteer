@@ -6,7 +6,7 @@
   import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
   import { app, close, commit, leaveDemo, lockNow, open, saved, start, toast, view } from '../store.svelte';
   const FIREFOX = /firefox/i.test(navigator.userAgent), SWITCH = `${FIREFOX ? 'Firefox' : 'This browser'} can't open encrypted data with a fingerprint on this phone. Chrome or Samsung Internet should. To move, save a backup here and restore it there.`;
-  let canBio = $state(false), bio = $state(vault.isBioOn()), busy = $state(''), update = $state<string | null>(null);
+  let canBio = $state(false), bio = $state(vault.isBioOn()), busy = $state(''), update = $state<string | null>(app.update);
   const waiting = $derived(!!app.data && isWaiting(app.data, app.now)), paydays = $derived(app.data ? comingPaydays(app.data.payday, app.now) : []);
   function chooseFirst(date: string) {
     commit((d) => setFirstPay(d, date || null, app.now));
@@ -23,7 +23,7 @@
     catch (e) { const x = e as Error; bioNote = x instanceof vault.NoSecret || x.name === 'NotSupportedError' ? SWITCH : `It didn't turn on (${x.name}). Try again, or use your passcode. ${FIREFOX ? SWITCH : ''}`; }
     clearTimeout(giveUp); bio = vault.isBioOn(); busy = '';
   }
-  const check = () => run('update', async () => { if (update) { await saved(); await installUpdate(); } update = await findUpdate(); if (!update) toast('You have the latest version'); });
+  const check = () => run('update', async () => { if (update) { await saved(); await installUpdate(); } app.update = update = await findUpdate(); if (!update) toast('You have the latest version'); });
   const share = async () => { const r = await shareApp('Budgeteer'); if (r === 'copied') toast('Link copied'); if (r === 'failed') toast("Couldn't share the link"); };
   const erase = () => open({ is: 'confirm', title: 'Erase everything?', body: 'This deletes your budget from this phone for good. Only a backup file can bring it back.', action: 'Erase everything', danger: true, run: async () => { await saved(); await vault.erase(); history.back(); app.data = null; app.sheets.length = 0; await start(); } });
 </script>
@@ -43,10 +43,11 @@
 {/if}
 <h3>App</h3>
 <button class="set" onclick={share}><span>Share the app<small>Only the link, never your data</small></span></button>
-<button class="set" disabled={!!busy} onclick={check}>{busy === 'update' ? 'Checking…' : update ? `Update to ${update}` : 'Check for updates'}</button>
+<button class="set" class:ready={!!update} disabled={!!busy} onclick={check}>{busy === 'update' ? 'Checking…' : update ? `Update to ${update}` : 'Check for updates'}</button>
 {#if !app.demo}<button class="set bad" onclick={erase}>Erase everything</button>{/if}
 <p class="ver">Version {VERSION}</p>
 <style>
+  .ready { color: var(--brand); font-weight: 600; }
   h3 { margin: 26px 0 4px; font-size: 15px; color: var(--soft); } h3:first-child { margin-top: 6px; } .set { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; border-bottom: 1px solid var(--line); font-weight: 500; } .set small { display: block; color: var(--soft); font-size: 14px; font-weight: 400; } select { min-height: 44px; border: 0; background: none; text-align: right; color: var(--brand); font-weight: 600; } option { color: CanvasText; background: Canvas; }
   .sw { width: 50px; height: 30px; border-radius: 15px; background: var(--sunk); position: relative; transition: background .2s; flex: none; } .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: translate .25s var(--ease); } .sw.on { background: var(--brand); } .sw.on::after { translate: 20px 0; } .ver { text-align: center; color: var(--soft); font-size: 14px; margin-top: 28px; }
 </style>

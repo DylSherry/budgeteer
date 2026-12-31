@@ -1,5 +1,5 @@
 /** Everything that's waiting for an answer, most pressing first. */
-import { dayDiff, leftover, money, rands } from './lib/budget';
+import { dayDiff, leftover, money, rands, staleAccounts } from './lib/budget';
 import { makeBackup } from './backup.svelte';
 import { app, open, view } from './store.svelte';
 
@@ -16,7 +16,8 @@ export function todos(): Todo[] {
     if (view.waiting && !s.plan.income) out.push({ id: 'hand', text: 'Add what you have to live on', icon: 'wallet', run: plan });
     if (s.unassigned > 0 && s.plan.income) out.push({ id: 'plan', text: `${rands(s.unassigned)} unplanned`, icon: 'wallet', run: plan });
   }
-  if (s.uncategorised) out.push({ id: 'none', text: `${money(s.uncategorised)} uncategorised`, icon: 'none', run: () => { app.only = null; app.tab = 'spending'; } });
+  if (s.uncategorised) out.push({ id: 'none', text: `${money(s.uncategorised)} with no category`, icon: 'none', run: () => { app.only = null; app.tab = 'spending'; } });
+  if (view.isNow && staleAccounts(d, app.now).length) out.push({ id: 'balances', text: 'Check your balances', icon: 'bank', run: () => open({ is: 'balances' }) });
   const started = d.txs.length > 0 || Object.values(d.plans).some((x) => Object.values(x.alloc).some((n) => n > 0));
   if (view.isNow && !app.demo && (d.lastBackup ? !!d.backupDue || dayDiff(d.lastBackup, app.now) >= 30 : started)) out.push({ id: 'backup', text: 'Save a backup', icon: 'shield', run: makeBackup });
   return out;

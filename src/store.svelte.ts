@@ -1,5 +1,5 @@
 /** The open budget, what's on screen, and saving. */
-import { isHistory, isWaiting, periodAt, summarise, today, type Data, type Kind, type Tx } from './lib/budget';
+import { isHistory, isWaiting, periodAt, summarise, today, win, type Data, type Kind, type Tx } from './lib/budget';
 import * as vault from './lib/vault';
 import { sample } from './lib/sample';
 
@@ -7,13 +7,13 @@ export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
 export type Sheet =
   | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'compare' } | { is: 'choose'; item: () => { title: string; note: string; value: string | null; more: number } | undefined; pick: (id: string | null) => void; skip: () => void } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
   | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
-  | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
+  | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'move'; accountId: string } | { is: 'balances' } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
   | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };
 
 export const app = $state({
   screen: 'loading' as 'loading' | 'welcome' | 'locked' | 'open', data: null as Data | null, demo: false, bio: false,
   tab: 'budget' as Tab, sheets: [] as (Sheet & { key: number })[], now: today(), viewing: today(),
-  toast: null as { text: string; undo?: () => void; more?: { label: string; run: () => void } } | null, /** Locked in the middle of an import, so open it again afterwards. */ resume: false, covered: false, /** What Spending should show when it opens. */ only: 'all' as string | null, /** Past months stay as they are until this is on. */ editPast: false, saving: 0, askBio: true,
+  toast: null as { text: string; undo?: () => void; more?: { label: string; run: () => void }; good?: boolean } | null, /** Counts up with each celebration. */ cheers: 0, /** A newer version that's ready to get. */ update: null as string | null, /** Locked in the middle of an import, so open it again afterwards. */ resume: false, covered: false, /** What Spending should show when it opens. */ only: 'all' as string | null, /** Past months stay as they are until this is on. */ editPast: false, saving: 0, askBio: true,
 });
 export const view = {
   get d() { return app.data!; },
@@ -29,10 +29,12 @@ export const view = {
 };
 
 let toastTimer = 0;
+/** A soft glow and a light buzz. */
+export function cheer() { app.cheers++; try { navigator.vibrate?.([14, 70, 28]); } catch { /* not every phone can */ } }
 export function toast(text: string, undo?: () => void) { clearTimeout(toastTimer); app.toast = { text, undo }; toastTimer = window.setTimeout(() => { app.toast = null; }, undo ? 6000 : 3500); }
 
 /** Changes what the message says and keeps its Undo. */
-export function say(text: string, more?: { label: string; run: () => void }) { if (app.toast) { app.toast.text = text; app.toast.more = more; } else toast(text); }
+export function say(text: string, more?: { label: string; run: () => void }) { if (app.toast?.good) return; if (app.toast) { app.toast.text = text; app.toast.more = more; } else toast(text); }
 
 // Saving: one write at a time, always the newest data.
 let queued = false, chain: Promise<void> = Promise.resolve();
@@ -54,7 +56,10 @@ export function keep(change: (d: Data) => void) { change(app.data!); persist(); 
 export function commit(change: (d: Data) => void, note?: string) {
   const before = note ? $state.snapshot(app.data) as Data : null;
   change(app.data!); persist(); app.toast = null;
-  if (note) toast(note, () => { app.data = before; app.toast = null; persist(); });
+  if (!note) return;
+  const good = win(before!, app.data!, app.now);
+  toast(good ?? note, () => { app.data = before; app.toast = null; persist(); });
+  if (good) { app.toast!.good = true; cheer(); }
 }
 
 // Sheets sit in the browser history, so the phone's back button closes them.

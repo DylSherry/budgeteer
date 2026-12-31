@@ -44,8 +44,8 @@
 <div class="page">
   <header>
     <div class="when"><Months quiet title /></div>
-    {#if !view.isNow && !past}<button class="icon-btn edit" aria-label="Change this month" aria-pressed={app.editPast} onclick={() => { app.editPast = !app.editPast; }}><Pencil size={19} strokeWidth={1.75} /></button>{/if}
-    <button class="icon-btn" aria-label="Settings" onclick={() => open({ is: 'settings' })}><Settings size={21} strokeWidth={1.75} /></button>
+    {#if !view.isNow && !past}<button class="icon-btn edit" aria-label="Make changes" aria-pressed={app.editPast} onclick={() => { app.editPast = !app.editPast; }}><Pencil size={19} strokeWidth={1.75} /></button>{/if}
+    <button class="icon-btn" class:news={!!app.update} aria-label={app.update ? 'Settings, update ready' : 'Settings'} onclick={() => open({ is: 'settings' })}><Settings size={21} strokeWidth={1.75} /></button>
   </header>
 
   <button class="hero" aria-expanded={days} aria-label="{past ? 'Spent' : 'Left to spend'}: {rands(past ? s.everydaySpent : s.left)}. Show each day" onclick={() => { days = !days; }}>
@@ -80,7 +80,8 @@
 </div>
 <style>
   .glow { position: absolute; inset: 0 0 auto; height: 440px; pointer-events: none; background: radial-gradient(80% 100% at 50% 0, color-mix(in srgb, var(--brand) 20%, transparent), transparent); transition: opacity .4s; } .glow.hot { background: radial-gradient(80% 100% at 50% 0, color-mix(in srgb, var(--hot) 22%, transparent), transparent); }
-  .page { position: relative; } header { margin-bottom: 0 !important; } .when { display: flex; align-items: center; margin-left: -12px; } .carried { display: block; margin: 0 auto; min-height: 44px; color: var(--brand); font-size: 15px; font-weight: 550; } .edit { margin-left: auto; } .edit[aria-pressed=true] { color: var(--brand); background: var(--tint); } header > .icon-btn:last-child { margin-right: -10px; }
+  .page { position: relative; } header { margin-bottom: 0 !important; } .when { display: flex; align-items: center; margin-left: -12px; } .carried { display: block; margin: 0 auto; min-height: 44px; color: var(--brand); font-size: 15px; font-weight: 550; } .news { position: relative; } .news::after { content: ''; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--bg); }
+  .edit { margin-left: auto; } .edit[aria-pressed=true] { color: var(--brand); background: var(--tint); } header > .icon-btn:last-child { margin-right: -10px; }
   .more { display: grid; place-items: center; color: var(--soft); transition: rotate .25s var(--ease); } .more.up { rotate: 180deg; } .foot.one .more { margin-left: 6px; }
   .tip { display: flex; align-items: center; gap: 16px; width: 100%; margin-top: 8px; padding: 12px 18px; border-radius: 24px; background: var(--card); font-size: 15px; } .tip b { color: var(--brand); font-weight: 600; white-space: nowrap; }
   .part { position: relative; } .part + .part::before, .part + .folded::before, .folded + div .part::before { content: ''; position: absolute; z-index: 1; top: 0; left: 68px; right: 16px; border-top: 1px solid var(--line); } .folded b { color: var(--soft); } .folded .more { margin-right: 6px; }

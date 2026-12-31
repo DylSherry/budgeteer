@@ -147,3 +147,11 @@ describe('finding and comparing', () => {
   it('needs a full month to compare with', () => { const d = full(); d.txs = d.txs.filter((t) => t.id !== 'a'); expect(B.compare(d, p, now)).toBeNull(); });
   it('tells savings apart from spending', () => { const d = full(); expect(d.txs.filter((t) => B.isMove(d, t)).map((t) => t.id)).toEqual(['e']); });
 });
+
+describe('small wins', () => {
+  const goal = () => { const d = make(); d.categories.push({ id: 'g', name: 'Bike', icon: 'dot', kind: 'goal', fund: { target: 50000, start: 40000 } }, { id: 'wifi', name: 'Wifi', icon: 'wifi', kind: 'bill' }); d.plans['2026-12-25']!.alloc.wifi = 50000; return d; };
+  const after = (d: B.Data, f: (d: B.Data) => void) => { const n = structuredClone(d); f(n); return n; };
+  it('notices a goal that fills up, once', () => { const d = goal(), put = (a: number) => (x: B.Data) => B.putTx(x, { id: `p${a}`, date: now, amount: a, categoryId: 'g', note: '', source: 'put' }); expect(B.win(d, after(d, put(9900)), now)).toBeNull(); const full = after(d, put(10000)); expect(B.win(d, full, now)).toBe('Bike is fully saved'); expect(B.win(full, after(full, put(100)), now)).toBeNull(); });
+  it('notices the last bill, but not a change of plan', () => { const d = goal(), one = after(d, (x) => { B.toggleDone(x, 'rent', p, now); }); expect(B.win(d, one, now)).toBeNull(); expect(B.win(one, after(one, (x) => { B.toggleDone(x, 'wifi', p, now); }), now)).toBe('All bills paid'); expect(B.win(one, after(one, (x) => { x.plans['2026-12-25']!.alloc.wifi = 0; }), now)).toBeNull(); });
+  it('finds accounts not checked since payday', () => { const d = make(); expect(B.staleAccounts(d, now)).toHaveLength(1); B.toggleDone(d, 'save', p, now); expect(B.staleAccounts(d, now)).toHaveLength(1); d.accounts[0]!.entries.push({ id: 'n', date: now, kind: 'balance', amount: 1 }); expect(B.staleAccounts(d, now)).toHaveLength(0); d.accounts[0]!.entries = []; expect(B.staleAccounts(d, now)).toHaveLength(0); });
+});

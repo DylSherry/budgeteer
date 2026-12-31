@@ -7,11 +7,12 @@
   import { app, enter, startDemo } from '../store.svelte';
   import Icon from './Icon.svelte';
   import Pay from './Pay.svelte';
+  import PassInput from './PassInput.svelte';
   import NewPasscode from './NewPasscode.svelte';
   let step = $state<'hello' | 'pay' | 'cats' | 'pass' | 'restore'>('hello'), income = $state(0), pay = $state<import('../lib/tax').Pay>(), payday = $state(25), first = $state(''), passcode = $state(''), ok = $state(false), busy = $state(false), error = $state(''), text = $state(''), fileName = $state('');
   let chosen = $state(['Rent', 'Phone and data', 'Groceries', 'Transport', 'Eating out', 'Fun']);
   const ACCOUNTS: { name: string; type: AccountType; icon: string }[] = [{ name: 'Savings account', type: 'savings', icon: 'piggy' }, { name: 'Tax-free savings', type: 'taxfree', icon: 'shield' }, { name: 'Unit trust', type: 'investment', icon: 'growth' }];
-  let accounts = $state(ACCOUNTS.map((a) => a.name));
+  let accounts = $state<string[]>([]);
   const flip = (l: string[], n: string) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]);
   async function finish(e: Event) {
     e.preventDefault(); busy = true; error = '';
@@ -45,7 +46,7 @@
     <form onsubmit={finish}><NewPasscode bind:value={passcode} bind:ok />{#if error}<p class="err" role="alert">{error}</p>{/if}<button class="btn" disabled={!ok || busy}>{busy ? 'Locking…' : 'Create budget'}</button></form><button class="btn quiet back" onclick={() => { step = 'cats'; }}>Back</button>
   {:else}
     <h1>Restore a backup</h1>
-    <form onsubmit={restore}><label class="btn quiet" style:margin="16px 0"><Plus size={18} /> {fileName || 'Choose backup file'}<input type="file" class="vh" accept=".txt,text/plain" onchange={async (e) => { const f = e.currentTarget.files?.[0]; if (f) { fileName = f.name; text = await f.text(); } }} /></label><label class="field"><span>Passcode for that backup</span><input type="password" autocomplete="current-password" bind:value={passcode} /></label>{#if error}<p class="err" role="alert">{error}</p>{/if}<button class="btn" disabled={!text || !passcode || busy}>{busy ? 'Opening…' : 'Restore'}</button></form><button class="btn quiet back" onclick={() => { step = 'hello'; error = ''; passcode = ''; }}>Back</button>
+    <form onsubmit={restore}><label class="btn quiet" style:margin="16px 0"><Plus size={18} /> {fileName || 'Choose backup file'}<input type="file" class="vh" accept=".txt,text/plain" onchange={async (e) => { const f = e.currentTarget.files?.[0]; if (f) { fileName = f.name; text = await f.text(); } }} /></label><div class="field"><span>Passcode for that backup</span><PassInput label="Passcode for that backup" bind:value={passcode} /></div>{#if error}<p class="err" role="alert">{error}</p>{/if}<button class="btn" disabled={!text || !passcode || busy}>{busy ? 'Opening…' : 'Restore'}</button></form><button class="btn quiet back" onclick={() => { step = 'hello'; error = ''; passcode = ''; }}>Back</button>
   {/if}
 </main>
 <style>

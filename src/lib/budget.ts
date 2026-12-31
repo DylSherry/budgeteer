@@ -303,8 +303,8 @@ export function setTotal(d: Data, categoryId: string, p: Period, total: number, 
   if (total !== spent) putTx(d, { id: uid(), date: clampTo(now, p), amount: total - spent, categoryId, note: 'Set as a total', source: 'total' });
 }
 /** Takes money out of a savings account and back into this month's everyday money. */
-export function takeOut(d: Data, categoryId: string, amount: number, now: string) {
-  putTx(d, { id: uid(), date: now, amount: -amount, categoryId, note: `From ${d.categories.find((c) => c.id === categoryId)!.name}`, source: 'back' });
+export function takeOut(d: Data, categoryId: string, amount: number, date: string) {
+  putTx(d, { id: uid(), date, amount: -amount, categoryId, note: `From ${d.categories.find((c) => c.id === categoryId)!.name}`, source: 'back' });
 }
 export function removeCategory(d: Data, id: string, p: Period) {
   if (d.txs.some((t) => t.categoryId === id)) d.categories.find((c) => c.id === id)!.archived = true;
@@ -350,6 +350,22 @@ export function money(c: number, cents = false): string {
 }
 /** For headline figures, where cents are noise. Rounds towards less money. */
 export const rands = (c: number) => money(Math.floor(c / 100) * 100);
+
+/** When a balance was last read off the account itself, not worked out from money moved. */
+export const lastRead = (a: Account) => a.entries.reduce<string | null>((m, e) => (e.kind === 'balance' && (!m || e.date > m) ? e.date : m), null);
+/** Accounts whose balance is from before this period. */
+export const staleAccounts = (d: Data, now: string) => { const from = periodAt(d, now).start; return d.accounts.filter((a) => { const at = lastRead(a); return !!at && at < from; }); };
+/** Something worth a small celebration that came from money moving, not from changing the plan. */
+export function win(before: Data, after: Data, now: string): string | null {
+  if (after.txs.length <= before.txs.length) return null;
+  for (const c of after.categories) {
+    const was = before.categories.find((x) => x.id === c.id);
+    if (hasPot(c) && c.fund && !c.archived && was?.fund?.target === c.fund.target && inPot(before, was) < c.fund.target && inPot(after, c) >= c.fund.target) return `${c.name} is fully saved`;
+  }
+  const p = periodAt(after, now), bills = (d: Data) => summarise(d, p, now).lines.filter((l) => l.cat.kind === 'bill' && l.alloc > 0);
+  const all = bills(after);
+  return all.length > 1 && all.every((l) => l.left <= 0) && bills(before).some((l) => l.left > 0) ? 'All bills paid' : null;
+}
 
 export function isData(x: unknown): x is Data {
   const d = x as Data;
