@@ -24,6 +24,8 @@ export interface Data {
   backupDue?: boolean;
   /** Money brought over from the month before, by the start of the period it was added to. */
   carried?: Record<string, number>;
+  /** Spending that was typed but not saved, offered again on the same day. */
+  typing?: { on: string; amount: number; categoryId: string | null; note: string; date: string };
   /** The mark on the lines has been explained. */
   knowsMark?: boolean;
   /** Start of the last period whose leftover money was dealt with. */
@@ -247,6 +249,36 @@ export function payFrom(d: Data, t: Tx): number {
 export function spentOf(d: Data, txs: Tx[]): number {
   const pots = new Set(d.categories.filter((c) => c.kind === 'save' || hasPot(c)).map((c) => c.id));
   return txs.reduce((n, t) => (t.categoryId && pots.has(t.categoryId) && t.source !== 'use' ? n : n + t.amount), 0);
+}
+/** Money moved to or from savings and goals. It isn't spending. */
+export const isMove = (d: Data, t: Tx) => { const c = d.categories.find((x) => x.id === t.categoryId); return !!c && (c.kind === 'save' || hasPot(c)) && t.source !== 'use'; };
+/** Finds spending in every month by shop, note, category or amount. Every word has to match. Newest first. */
+export function search(d: Data, text: string): Tx[] {
+  const plain = text.toLowerCase().replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1').replace(/(^|\s)r\s*(?=\d)/g, '$1'), words = plain.split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const names = new Map(d.categories.map((c) => [c.id, c.name.toLowerCase()]));
+  const fits = (t: Tx, w: string) => {
+    if (`${t.note.toLowerCase()} ${t.categoryId ? names.get(t.categoryId) ?? '' : 'no category'}`.includes(w)) return true;
+    if (!/^\d+([.,]\d{0,2})?$/.test(w)) return false;
+    const [r, c] = w.split(/[.,]/), cents = Math.abs(t.amount);
+    return Math.floor(cents / 100) === Number(r) && pad(cents % 100).startsWith(c ?? '');
+  };
+  return d.txs.filter((t) => words.every((w) => fits(t, w))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+export interface Change { cat: Category | null; now: number; before: number }
+/** Everyday spending against the month before, up to the same day of it. Null when there's no full month to compare with. */
+export function compare(d: Data, p: Period, now: string): { rows: Change[]; now: number; before: number } | null {
+  const q = periodAt(d, addDays(p.start, -1)), oldest = d.txs.reduce((m, t) => (t.date < m ? t.date : m), now);
+  if (oldest > addDays(q.start, 3)) return null;
+  const end = now < p.end ? addDays(q.start, dayDiff(p.start, now)) : q.end, sums = new Map<string | null, [number, number]>();
+  for (const t of d.txs) {
+    const i = inPeriod(t, p) ? 0 : inPeriod(t, q) && t.date <= end ? 1 : null;
+    if (i === null || (t.categoryId && d.categories.find((c) => c.id === t.categoryId)?.kind !== 'everyday')) continue;
+    const s = sums.get(t.categoryId) ?? [0, 0]; s[i] += t.amount; sums.set(t.categoryId, s);
+  }
+  const rows = [...sums].map(([id, [a, b]]) => ({ cat: d.categories.find((c) => c.id === id) ?? null, now: a, before: b })).sort((a, b) => Math.abs(b.now - b.before) - Math.abs(a.now - a.before));
+  const before = rows.reduce((n, r) => n + r.before, 0);
+  return before > 0 ? { rows, now: rows.reduce((n, r) => n + r.now, 0), before } : null;
 }
 export function removeTx(d: Data, id: string) {
   for (const t of d.txs) if (t.id === id || t.ref === shortId(id)) dropEntry(d, t.id);

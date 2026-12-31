@@ -5,7 +5,7 @@ import { sample } from './lib/sample';
 
 export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
 export type Sheet =
-  | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
+  | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'compare' } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
   | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
   | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
   | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };

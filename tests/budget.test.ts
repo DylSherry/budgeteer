@@ -134,3 +134,16 @@ describe('bill days', () => {
   it('uses the last day of short months', () => expect(on(31, '2027-02-26', B.periodOf('2027-02-26', 25))).toBe('2027-02-28'));
   it('always finds one date for every day and payday', () => { for (let pay = 1; pay <= 31; pay++) for (let day = 1; day <= 31; day++) for (const at of ['2027-01-15', '2027-02-27', '2027-03-01', '2028-02-29']) { const q = B.periodOf(at, pay), d = on(day, at, q); if (d) expect(d >= q.start && d <= q.end).toBe(true); else expect(q.days).toBeLessThan(31); } });
 });
+
+describe('finding and comparing', () => {
+  const tx = (id: string, date: string, amount: number, categoryId: string | null, note = '', source: B.Tx['source'] = 'quick'): B.Tx => ({ id, date, amount, categoryId, note, source });
+  const full = () => { const d = make(); for (const t of [tx('a', '2026-11-25', 20000, 'food', 'Checkers Rosebank'), tx('b', '2026-12-20', 90000, 'food'), tx('c', '2026-12-27', 25050, 'food', 'Checkers'), tx('d', '2026-12-28', 125000, 'rent'), tx('e', '2026-12-28', 5000, 'save', '', 'tick')]) B.putTx(d, t); return d; };
+  const ids = (q: string) => B.search(full(), q).map((t) => t.id).join('');
+  it('searches notes, categories and amounts', () => { expect(ids('checkers')).toBe('ca'); expect(ids('checkers rose')).toBe('a'); expect(ids('250')).toBe('c'); expect(ids('250,5')).toBe('c'); expect(ids('25')).toBe(''); expect(ids('R 1 250')).toBe('d'); expect(ids('food 200')).toBe('a'); expect(ids('  ')).toBe(''); expect(ids('(')).toBe(''); });
+  it('compares the same number of days, without savings or bills', () => {
+    const c = B.compare(full(), p, now)!; expect(c).toMatchObject({ now: 25050, before: 20000 }); expect(c.rows).toHaveLength(1);
+    expect(B.compare(full(), p, '2027-02-01')).toMatchObject({ now: 25050, before: 110000 });
+  });
+  it('needs a full month to compare with', () => { const d = full(); d.txs = d.txs.filter((t) => t.id !== 'a'); expect(B.compare(d, p, now)).toBeNull(); });
+  it('tells savings apart from spending', () => { const d = full(); expect(d.txs.filter((t) => B.isMove(d, t)).map((t) => t.id)).toEqual(['e']); });
+});

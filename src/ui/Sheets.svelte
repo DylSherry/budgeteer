@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { ChevronRight, Plus, Trash2 } from '@lucide/svelte';
-  import { addDays, counts, dueOn, editPlan, growth, hasPot, inPeriod, inPot, isWaiting, leftover, money, monthlyNeed, pace, payFrom, periodAt, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, settle, showDate, takeOut, toggleDone, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
+  import { addDays, compare, counts, dueOn, editPlan, growth, hasPot, inPeriod, inPot, isWaiting, leftover, money, monthlyNeed, pace, payFrom, periodAt, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, settle, showDate, takeOut, toggleDone, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
   import { readMoney } from '../lib/statement';
   import { todos } from '../todo';
   import { app, close, commit, open, say, view, type Sheet as S } from '../store.svelte';
@@ -12,6 +13,7 @@
   import TxRow from './TxRow.svelte';
   import Import from './Import.svelte';
   import Settings from './Settings.svelte';
+  import When from './When.svelte';
   import Pay from './Pay.svelte';
   import Passcode from './Passcode.svelte';
   let { s, top }: { s: S; top: boolean } = $props();
@@ -19,8 +21,9 @@
   // Each sheet starts from a copy of what it edits.
   // svelte-ignore state_referenced_locally
   const tx = s.is === 'add' ? s.tx : undefined, old = s.is === 'editCategory' ? view.d.categories.find((c) => c.id === s.id) : undefined, oldAcc = s.is === 'editAccount' ? view.d.accounts.find((a) => a.id === s.id) : undefined;
+  const typed = s.is === 'add' && !s.tx && app.data?.typing?.on === app.now ? $state.snapshot(app.data.typing) : undefined;
   // svelte-ignore state_referenced_locally
-  let amount = $state(tx ? Math.abs(tx.amount) : s.is === 'amount' ? s.value : 0), categoryId = $state<string | null>(tx?.categoryId ?? (s.is === 'add' ? s.categoryId : null) ?? null), date = $state(tx?.date ?? (s.is === 'add' ? s.date : undefined) ?? app.now), note = $state(tx?.note ?? '');
+  let amount = $state(tx ? Math.abs(tx.amount) : s.is === 'amount' ? s.value : typed?.amount ?? 0), categoryId = $state<string | null>(tx?.categoryId ?? (s.is === 'add' ? s.categoryId : null) ?? typed?.categoryId ?? null), date = $state(tx?.date ?? (s.is === 'add' ? s.date : undefined) ?? typed?.date ?? app.now), note = $state(tx?.note ?? typed?.note ?? '');
   // svelte-ignore state_referenced_locally
   let name = $state(old?.name ?? oldAcc?.name ?? ''), icon = $state(old?.icon ?? 'dot'), kind = $state(old?.kind ?? (s.is === 'editCategory' ? s.kind : undefined) ?? 'everyday'), linked = $state(old?.accountId ?? ''), day = $state(old?.day ?? 0), type = $state<AccountType>(oldAcc?.type ?? 'savings'), entryKind = $state<'balance' | 'in' | 'out'>('balance');
   // svelte-ignore state_referenced_locally
@@ -42,7 +45,14 @@
   /** Goals are paid from salary, so before the first pay they go into the plan that starts with it. */
   const planned = $derived(app.data && isWaiting(app.data, app.now) && view.isNow ? periodAt(app.data, addDays(view.current.end, 1)) : app.data ? view.period : null);
   const need = $derived(fund && planned ? monthlyNeed(view.d, { id: old?.id ?? '', name, icon, kind, fund }, planned) : null);
-  const saveTx = () => { const goal = hasPot(view.d.categories.find((c) => c.id === categoryId)); const t = { id: tx?.id ?? uid(), date, amount: tx && tx.amount < 0 ? -amount : amount, categoryId, note: note.trim(), source: goal ? (tx?.source === 'tick' || tx?.source === 'put' ? tx.source : 'use') : tx?.source === 'use' || tx?.source === 'put' ? 'quick' : tx?.source ?? 'quick', ...(tx?.ref ? { ref: tx.ref } : {}), ...(askCounts ? { counts: counting } : {}) } as const; close(() => { let short = 0; commit((d) => { if (t.source === 'use') short = payFrom(d, t); else putTx(d, t); }, 'Saved'); if (!categoryId) { say('No category', { label: 'Choose', run: () => { const x = view.d.txs.find((q) => q.id === t.id); if (x) open({ is: 'add', tx: x }); } }); return; } if (goal) { const c = view.d.categories.find((x) => x.id === categoryId)!; say(short ? `${money(short)} of it came from this month's money` : `${c.name}: ${rands(inPot(view.d, c))} left in the pot`); return; } const p = periodAt(view.d, t.date), l = p.start === view.period.start && !view.history && counts(view.d, p, t) ? view.sum.lines.find((x) => x.cat.id === categoryId) : undefined; say(l ? `${l.left < 0 ? `${l.cat.name}: ${money(-l.left)} over` : `${l.cat.name}: ${rands(l.left)} left`}` : 'Saved'); }); };
+  // What's typed is kept until it's saved, so closing the panel or locking doesn't lose it.
+  let kept = false;
+  $effect(() => {
+    if (s.is !== 'add' || tx) return;
+    const now = amount || note.trim() ? { on: app.now, amount, categoryId, note, date } : undefined;
+    untrack(() => { if (!kept && app.data && JSON.stringify(now) !== JSON.stringify(app.data.typing)) commit((d) => { if (now) d.typing = now; else delete d.typing; }); });
+  });
+  const saveTx = () => { kept = true; if (app.data && !tx) delete app.data.typing; const goal = hasPot(view.d.categories.find((c) => c.id === categoryId)); const t = { id: tx?.id ?? uid(), date, amount: tx && tx.amount < 0 ? -amount : amount, categoryId, note: note.trim(), source: goal ? (tx?.source === 'tick' || tx?.source === 'put' ? tx.source : 'use') : tx?.source === 'use' || tx?.source === 'put' ? 'quick' : tx?.source ?? 'quick', ...(tx?.ref ? { ref: tx.ref } : {}), ...(askCounts ? { counts: counting } : {}) } as const; close(() => { let short = 0; commit((d) => { if (t.source === 'use') short = payFrom(d, t); else putTx(d, t); }, 'Saved'); if (!categoryId) { say('No category', { label: 'Choose', run: () => { const x = view.d.txs.find((q) => q.id === t.id); if (x) open({ is: 'add', tx: x }); } }); return; } if (goal) { const c = view.d.categories.find((x) => x.id === categoryId)!; say(short ? `${money(short)} of it came from this month's money` : `${c.name}: ${rands(inPot(view.d, c))} left in the pot`); return; } const p = periodAt(view.d, t.date), l = p.start === view.period.start && !view.history && counts(view.d, p, t) ? view.sum.lines.find((x) => x.cat.id === categoryId) : undefined; say(l ? `${l.left < 0 ? `${l.cat.name}: ${money(-l.left)} over` : `${l.cat.name}: ${rands(l.left)} left`}` : 'Saved'); }); };
   /** Spending added from an earlier month belongs in that month. */
   const addOn = $derived(app.data && !view.isNow ? { date: view.period.end } : {});
   /** With an amount in, picking a category is the last step. When editing, only for spending that had none. */
@@ -74,7 +84,7 @@
 {#if s.is === 'add'}
   <Sheet title={tx ? 'Edit' : 'Add spending'} {top}>
     <Keypad bind:value={amount} />
-    <div class="two"><input class="input" placeholder="Note" aria-label="Note" maxlength="80" bind:value={note} /><input class="input" type="date" aria-label="Date" max={app.now} bind:value={date} required /></div>
+    <When bind:value={date} /><input class="input note" placeholder="Note" aria-label="Note" maxlength="80" bind:value={note} />
     {#if askCounts}<label class="chk"><input type="checkbox" checked={!counting} onchange={(e) => { counting = !e.currentTarget.checked; }} /> I'd already spent this when I entered my balance</label>{/if}
     {#if tx?.source !== 'back'}<div class="chips cats" role="group" aria-label="Category">{#each cats as c (c.id)}<button class="chip" aria-pressed={categoryId === c.id} onclick={() => pickCat(c.id)}><Icon name={c.icon} size={17} />{c.name}</button>{/each}<button class="chip new" onclick={() => open({ is: 'editCategory', made: (id) => { categoryId = id; } })}><Plus size={17} />New</button></div>{/if}
     <button class="btn" class:quiet={!categoryId} disabled={!amount || !date} onclick={saveTx}>{categoryId || tx ? 'Save' : 'Save without a category'}</button>
@@ -87,6 +97,8 @@
     <div class="two" class:one={!after}><button class="btn" class:quiet={!!after} onclick={() => { saveRow(); close(); }}>{after ? 'Done' : 'Save'}</button>{#if after}<button class="btn" onclick={nextRow}>Next</button>{/if}</div></Sheet>{/if}
 {:else if s.is === 'todo'}
   <Sheet title="To sort out" {top}><div class="list picks">{#each app.data ? todos() : [] as t (t.id)}<button class="row" onclick={() => close(t.run)}><span class="ico" style:--k={t.hot ? 'var(--hot)' : 'var(--brand)'}><Icon name={t.icon} /></span><span class="mid"><b>{t.text}</b></span><ChevronRight size={18} /></button>{/each}</div></Sheet>
+{:else if s.is === 'compare'}{@const c = app.data ? compare(view.d, view.period, app.now) : null}
+  <Sheet title={view.isNow ? 'Against this time last month' : 'Against the month before'} {top}>{#if c}<div class="list picks">{#each c.rows as x (x.cat?.id ?? '')}{@const gap = x.now - x.before}<div class="row"><span class="ico" style:--k={hue(x.cat?.icon ?? 'none')}><Icon name={x.cat?.icon ?? 'none'} /></span><span class="mid"><b>{x.cat?.name ?? 'No category'}</b><small class:bad={gap > 0}>{Math.abs(gap) < 100 ? 'Same' : `${rands(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`}</small></span><span class="num">{rands(x.now)}</span></div>{/each}</div>{/if}</Sheet>
 {:else if s.is === 'leftover'}
   <Sheet title="Left from last month" {top}><p class="big">{rands(spare)}</p>
     <div class="list picks">
@@ -171,7 +183,7 @@
 <style>
   .rate { margin-top: 10px; font-weight: 550; } .gapped { height: 16px; }
   .one { grid-template-columns: 1fr !important; } .picks { margin: 14px -4px 16px; background: var(--sunk); }
-  .cats { max-height: 148px; overflow-y: auto; margin: 0 -4px 14px; padding: 2px 4px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; } .center { text-align: center; margin-bottom: 8px; } .big { font-size: 38px; font-weight: 670; letter-spacing: -.03em; line-height: 1.15; } .flat { margin: 0 -14px; background: none; } .good { color: var(--everyday); } .plain { color: var(--brand); } .danger { background: var(--bad); color: var(--card); }
+  .note { min-height: 46px; margin-bottom: 12px; } .cats { max-height: max(116px, 100dvh - 640px); overflow-y: auto; margin: 0 -4px 14px; padding: 2px 4px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; } .center { text-align: center; margin-bottom: 8px; } .big { font-size: 38px; font-weight: 670; letter-spacing: -.03em; line-height: 1.15; } .flat { margin: 0 -14px; background: none; } .good { color: var(--everyday); } .plain { color: var(--brand); } .danger { background: var(--bad); color: var(--card); }
   .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 12px; font-size: 15px; } .chk input { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
   .about { margin: -4px 0 16px; } .need { background: var(--tint); padding: 12px 14px; border-radius: 12px; margin-bottom: 16px; font-weight: 550; } .pot { height: 10px; border-radius: 5px; background: var(--sunk); margin: 14px 0; overflow: hidden; } .pot i { display: block; height: 100%; border-radius: 5px; background: var(--k); transition: width .5s var(--ease); } .new { color: var(--brand); } .two .field { margin-bottom: 0; }
   .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin-bottom: 20px; } .icons button { height: 46px; display: grid; place-items: center; border-radius: 12px; color: var(--soft); } .icons [aria-pressed=true] { background: var(--brand); color: var(--on-brand); } .line::before { left: 14px !important; } .line { padding-right: 4px; } .gap { width: 44px; }
