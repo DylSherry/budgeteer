@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyData, putTx } from '../src/lib/budget';
-import { merchant, parseCsv, parseLines, readDate, readMoney, review } from '../src/lib/statement';
+import { iconFor, merchant, parseCsv, parseLines, readDate, readMoney, review } from '../src/lib/statement';
 
 describe('reading', () => {
   it('reads dates and money', () => {
@@ -28,4 +28,8 @@ it('skips what is already there and learns shops', () => {
   expect(first.map((r) => [r.why, r.categoryId])).toEqual([['added', 'g'], ['', 'g'], ['', 'x'], ['in', null]]);
   first.filter((r) => r.include).forEach((r, i) => putTx(d, { id: `i${i}`, date: r.date, amount: r.amount, categoryId: r.categoryId, note: r.desc, source: 'import', ref: r.ref }));
   expect(review(d, rows).filter((r) => r.include)).toHaveLength(0);
+});
+
+it('category names get a fitting icon', () => {
+  for (const [name, icon] of [['Hockey club', 'hockey'], ['Vacation', 'travel'], ['Self-care', 'selfcare'], ['Rent', 'home'], ['Car insurance', 'shield'], ['Emergency fund', 'piggy'], ['Medical aid', 'health'], ['Eating out', 'food'], ['Phone and data', 'phone'], ['Climbing gym', 'climbing'], ['Netflix', 'repeat'], ['Zzz', null]] as const) expect([name, iconFor(name)]).toEqual([name, icon]);
 });

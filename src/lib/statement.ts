@@ -164,3 +164,12 @@ export function review(d: Data, rows: Row[]): Review[] {
   });
 }
 export const spans = (rows: Row[], p: Period) => rows.some((r) => r.date >= p.start && r.date <= p.end);
+const WORDS: [RegExp, string][] = [
+  [/insur/i, 'shield'],
+  [/\b(rent|bond|home|house|levies|levy|flat)\b/i, 'home'], [/grocer|supermarket/i, 'cart'], [/petrol|fuel|transport|\bcar\b|taxi|bus\b|train/i, 'car'], [/wi-?fi|internet|fibre/i, 'wifi'],
+  [/holiday|vacation|\btrip\b|travel|flight/i, 'travel'], [/\bpets?\b|\bdogs?\b|\bcats?\b|\bvet\b/i, 'pet'], [/stud(y|ies)|course|school|univers|\bbooks?\b|tuition/i, 'study'], [/gift|birthday|christmas|present/i, 'gift'],
+  [/invest|shares|unit trust|\betfs?\b|retire/i, 'growth'], [/saving|emergency|rainy/i, 'piggy'], [/bank|fees/i, 'bank'], [/medical|doctor|health|medic/i, 'health'], [/eating out|takeaway|lunch|dinner|\bfood\b/i, 'food'],
+  [/phone|\bdata\b|\bcell/i, 'phone'], [/subscription|stream/i, 'repeat'], [/cloth|shoes/i, 'clothes'], [/repair|maint|service/i, 'repair'], [/sport|soccer|football|rugby|tennis|cricket|padel|golf|running/i, 'sport'], [/\bfun\b|entertain|movie|gam(es?|ing)\b/i, 'fun'], [/self.?care|beauty|nails/i, 'selfcare'],
+];
+/** An icon that fits a category's name. */
+export const iconFor = (name: string) => (WORDS.find(([r]) => r.test(name)) ?? GUESSES.find(([r]) => r.test(name)))?.[1] ?? null;

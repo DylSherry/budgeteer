@@ -5,7 +5,7 @@ import { sample } from './lib/sample';
 
 export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
 export type Sheet =
-  | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'compare' } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
+  | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'compare' } | { is: 'choose'; item: () => { title: string; note: string; value: string | null; more: number } | undefined; pick: (id: string | null) => void; skip: () => void } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
   | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
   | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
   | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };
@@ -49,6 +49,8 @@ function persist() {
   });
 }
 export const saved = () => chain;
+/** Saves something half done, without touching the message on screen. */
+export function keep(change: (d: Data) => void) { change(app.data!); persist(); }
 export function commit(change: (d: Data) => void, note?: string) {
   const before = note ? $state.snapshot(app.data) as Data : null;
   change(app.data!); persist(); app.toast = null;

@@ -23,12 +23,12 @@
   {/if}
 </div>
 {#each app.sheets as s, i (s.key)}<Sheets {s} top={i === app.sheets.length - 1} />{/each}
-{#if app.toast}<div class="toast mat" role="status" transition:fly={{ y: 24, duration: 220 }}><span>{app.toast.text}</span>{#if app.toast.more}<button onclick={app.toast.more.run}>{app.toast.more.label}</button>{/if}{#if app.toast.undo}<button onclick={app.toast.undo}>Undo</button>{/if}</div>{/if}
+{#if app.toast}<div class="toast mat" class:high={['choose', 'import'].includes(app.sheets.at(-1)?.is ?? '')} role="status" transition:fly={{ y: 24, duration: 220 }}><span>{app.toast.text}</span>{#if app.toast.more}<button onclick={app.toast.more.run}>{app.toast.more.label}</button>{/if}{#if app.toast.undo}<button onclick={app.toast.undo}>Undo</button>{/if}</div>{/if}
 {#if app.covered}<div class="cover"><Wallet size={40} /></div>{/if}
 <style>
   nav, .plus { position: fixed; z-index: 10; bottom: calc(env(safe-area-inset-bottom) + 16px); height: 60px; } nav { left: max(16px, 50vw - 264px); width: calc(min(100vw, 560px) - 108px); display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; border-radius: 30px; }
   nav button { display: grid; place-items: center; position: relative; border-radius: 26px; color: var(--soft); transition: color .2s; } nav [aria-current] { color: var(--brand); } .pill { position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 4); border-radius: 26px; background: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .12)); transition: translate .45s cubic-bezier(.3, 1.3, .5, 1); }
   .plus { right: max(16px, 50vw - 264px); width: 60px; border-radius: 50%; display: grid; place-items: center; color: var(--brand); transition: scale .2s var(--ease); } .plus:active { scale: .92; }
-  .toast { position: fixed; z-index: 40; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 90px); display: flex; align-items: center; gap: 18px; max-width: calc(100vw - 32px); width: max-content; padding: 13px 18px; border-radius: 26px; font-weight: 500; } .toast button { color: var(--brand); font-weight: 650; padding: 10px; margin: -10px; }
+  .toast { position: fixed; z-index: 40; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 90px); display: flex; align-items: center; gap: 18px; max-width: calc(100vw - 32px); width: max-content; padding: 13px 18px; border-radius: 26px; font-weight: 500; } .toast.high { bottom: auto; top: calc(env(safe-area-inset-top) + 92px); } .toast button { color: var(--brand); font-weight: 650; padding: 10px; margin: -10px; }
   .demo { display: flex; justify-content: center; align-items: center; gap: 14px; padding: calc(env(safe-area-inset-top) + 4px) 16px 4px; background: var(--tint); font-size: 14px; } .demo button { color: var(--brand); font-weight: 650; min-height: 36px; } .cover { position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--brand); display: grid; place-items: center; }
 </style>

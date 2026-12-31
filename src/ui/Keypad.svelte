@@ -11,7 +11,10 @@
     else if (!/\.\d\d$/.test(t) && t.replace(/\..*/, '').length < (t.includes('.') ? 9 : 8)) t = t === '0' ? k : t + k;
     text = t; value = Math.round((parseFloat(t) || 0) * 100);
   }
+  let el: HTMLElement;
   function key(e: KeyboardEvent) {
+    // Another panel on top has its own keypad.
+    if (el.closest('[inert]')) return;
     if (e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches('input, select')) return;
     if (/^\d$/.test(e.key)) press(e.key); else if (e.key === '.' || e.key === ',') press('.'); else if (e.key === 'Backspace') press('<'); else return;
     e.preventDefault();
@@ -20,7 +23,7 @@
 </script>
 <svelte:window onkeydown={key} />
 <div class="amount" class:zero={!text} role="status" aria-label="{label}: {shown}"><button type="button" tabindex="-1" class:picked={fresh && !!text} onclick={() => { fresh = false; }}>{shown}</button></div>
-<div class="keys">
+<div class="keys" bind:this={el}>
   {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '<'] as k (k)}
     <button type="button" onclick={() => press(k)} aria-label={k === '<' ? 'Delete' : k === '.' ? 'Decimal point' : k}>{#if k === '<'}<Delete size={24} />{:else}{k}{/if}</button>
   {/each}

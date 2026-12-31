@@ -1,28 +1,26 @@
 <script lang="ts">
   import { money } from '../lib/budget';
-  import { readMoney } from '../lib/statement';
   import { takeHome, TAX_YEAR, type Pay } from '../lib/tax';
   import { app } from '../store.svelte';
+  import MoneyField from './MoneyField.svelte';
   import Keypad from './Keypad.svelte';
   let { income = $bindable(0), pay = $bindable() }: { income: number; pay: Pay | undefined } = $props();
   // svelte-ignore state_referenced_locally
   let before = $state(!!pay || !income), gross = $state(pay?.gross ?? 0), net = $state(income), uif = $state(pay?.uif ?? true), people = $state(pay?.people ?? 0);
   // svelte-ignore state_referenced_locally
-  const hasExtras = !!(pay?.retirement || pay?.medical || pay?.people);
-  const show = (c?: number) => (c ? String(c / 100) : '');
+  let more = $state(!!(pay?.retirement || pay?.medical || pay?.people));
   // svelte-ignore state_referenced_locally
-  let retirement = $state(show(pay?.retirement)), medical = $state(show(pay?.medical));
-  const cents = (s: string) => Math.max(0, readMoney(s) ?? 0);
-  const p = $derived<Pay>({ gross, retirement: cents(retirement), medical: cents(medical), people, uif }), t = $derived(takeHome(p));
+  let retirement = $state(pay?.retirement ?? 0), medical = $state(pay?.medical ?? 0);
+  const p = $derived<Pay>({ gross, retirement, medical, people, uif }), t = $derived(takeHome(p));
   $effect(() => { income = before ? t.net : net; pay = before && gross ? p : undefined; });
 </script>
 <div class="seg" role="group" aria-label="Type of amount"><button type="button" aria-pressed={before} onclick={() => { before = true; }}>Before tax</button><button type="button" aria-pressed={!before} onclick={() => { before = false; }}>Take-home</button></div>
 {#if before}
   <Keypad bind:value={gross} label="Salary before tax" />
   <dl><div><dt>Income tax (PAYE)</dt><dd>{money(-t.tax, true)}</dd></div><div><dt>UIF</dt><dd>{money(-t.uif, true)}</dd></div>{#if p.retirement}<div><dt>Pension</dt><dd>{money(-p.retirement, true)}</dd></div>{/if}{#if p.medical}<div><dt>Medical aid</dt><dd>{money(-p.medical, true)}</dd></div>{/if}<div class="net"><dt>Take-home</dt><dd aria-live="polite">{money(t.net, true)}</dd></div></dl>
-  <details open={hasExtras}><summary>Pension, medical aid and UIF</summary>
-    <label class="field"><span>Pension or retirement fund, each month</span><input inputmode="decimal" placeholder="0" bind:value={retirement} /><small>Only what comes off your salary</small></label>
-    <label class="field"><span>Medical aid, each month</span><input inputmode="decimal" placeholder="0" bind:value={medical} /><small>Only what comes off your salary</small></label>
+  <details bind:open={more}><summary>Pension, medical aid and UIF</summary>
+    <MoneyField label="Pension or retirement fund" note="Each month, only what comes off your salary" bind:value={retirement} />
+    <MoneyField label="Medical aid" note="Each month, only what comes off your salary" bind:value={medical} />
     <label class="field"><span>People on the medical aid you pay for</span><select bind:value={people}>{#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as n (n)}<option value={n}>{n}</option>{/each}</select></label>
     <label class="uif"><input type="checkbox" bind:checked={uif} /> I pay UIF</label>
   </details>

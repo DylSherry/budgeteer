@@ -1,10 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { ChevronRight, Plus, Trash2 } from '@lucide/svelte';
+  import { slide } from 'svelte/transition';
+  import { ChevronDown, ChevronRight, Plus, Trash2 } from '@lucide/svelte';
   import { addDays, compare, counts, dueOn, editPlan, growth, hasPot, inPeriod, inPot, isWaiting, leftover, money, monthlyNeed, pace, payFrom, periodAt, putTx, rands, removeAccount, removeCategory, removeTx, series, setTotal, settle, showDate, takeOut, toggleDone, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
-  import { readMoney } from '../lib/statement';
+  import { iconFor } from '../lib/statement';
   import { todos } from '../todo';
-  import { app, close, commit, open, say, view, type Sheet as S } from '../store.svelte';
+  import { app, close, commit, keep, open, say, view, type Sheet as S } from '../store.svelte';
   import { TYPES } from './Accounts.svelte';
   import Icon, { hue, ICONS } from './Icon.svelte';
   import Keypad from './Keypad.svelte';
@@ -13,6 +14,7 @@
   import TxRow from './TxRow.svelte';
   import Import from './Import.svelte';
   import Settings from './Settings.svelte';
+  import MoneyField from './MoneyField.svelte';
   import When from './When.svelte';
   import Pay from './Pay.svelte';
   import Passcode from './Passcode.svelte';
@@ -33,15 +35,21 @@
   /** How often each category was used lately, so the usual ones come first. */
   const uses = $derived.by(() => { const m = new Map<string, number>(), from = addDays(app.now, -60); for (const t of app.data?.txs ?? []) if (t.categoryId && t.date >= from && (t.source === 'quick' || t.source === 'import')) m.set(t.categoryId, (m.get(t.categoryId) ?? 0) + 1); return m; });
   const rank = (c: Category) => ({ everyday: 0, bill: 1, yearly: 2, goal: 3, save: 4 })[c.kind];
+  // The type is already known when it's added from its own place in Plan.
+  const known = s.is === 'editCategory' && !!s.kind;
+  const TITLES = { everyday: 'New category', bill: 'New bill', yearly: 'New yearly expense', goal: 'New goal', save: 'New savings' } as const;
+  let iconOpen = $state(false), ownIcon = !!old;
+  /** Follows the name until an icon is picked by hand. */
+  const named = () => { if (!ownIcon) icon = iconFor(name) ?? (kind === 'save' ? 'piggy' : 'dot'); };
+  let bump = $state(0);
   const LOCKS = { everyday: 'Everyday', bill: 'Bill', yearly: 'Yearly', goal: 'Goal', save: 'Savings' } as const;
 
   const ABOUT = { everyday: 'Spending that changes, like groceries or haircuts.', bill: 'About the same every month, like rent or medical aid.', yearly: "Paid once a year, like a membership or licence. You put a bit away each month so it's ready.", goal: 'Something you save up for, like a vacation.', save: 'Money you want to keep or invest.' } as const;
   // svelte-ignore state_referenced_locally
   const yearly = $derived(kind === 'yearly');
   // svelte-ignore state_referenced_locally
-  let target = $state(old?.fund ? String(old.fund.target / 100) : ''), by = $state(old?.fund?.by ?? ''), start = $state(old?.fund?.start ? String(old.fund.start / 100) : '');
-  const cents = (x: string) => Math.max(0, readMoney(x) ?? 0);
-  const fund = $derived(hasPot({ kind }) ? { target: cents(target), start: cents(start), ...(by ? { by } : {}), ...(yearly ? { yearly } : {}) } : undefined);
+  let target = $state(old?.fund?.target ?? 0), by = $state(old?.fund?.by ?? ''), start = $state(old?.fund?.start ?? 0);
+  const fund = $derived(hasPot({ kind }) ? { target, start, ...(by ? { by } : {}), ...(yearly ? { yearly } : {}) } : undefined);
   /** Goals are paid from salary, so before the first pay they go into the plan that starts with it. */
   const planned = $derived(app.data && isWaiting(app.data, app.now) && view.isNow ? periodAt(app.data, addDays(view.current.end, 1)) : app.data ? view.period : null);
   const need = $derived(fund && planned ? monthlyNeed(view.d, { id: old?.id ?? '', name, icon, kind, fund }, planned) : null);
@@ -50,7 +58,7 @@
   $effect(() => {
     if (s.is !== 'add' || tx) return;
     const now = amount || note.trim() ? { on: app.now, amount, categoryId, note, date } : undefined;
-    untrack(() => { if (!kept && app.data && JSON.stringify(now) !== JSON.stringify(app.data.typing)) commit((d) => { if (now) d.typing = now; else delete d.typing; }); });
+    untrack(() => { if (!kept && app.data && JSON.stringify(now) !== JSON.stringify(app.data.typing)) keep((d) => { if (now) d.typing = now; else delete d.typing; }); });
   });
   const saveTx = () => { kept = true; if (app.data && !tx) delete app.data.typing; const goal = hasPot(view.d.categories.find((c) => c.id === categoryId)); const t = { id: tx?.id ?? uid(), date, amount: tx && tx.amount < 0 ? -amount : amount, categoryId, note: note.trim(), source: goal ? (tx?.source === 'tick' || tx?.source === 'put' ? tx.source : 'use') : tx?.source === 'use' || tx?.source === 'put' ? 'quick' : tx?.source ?? 'quick', ...(tx?.ref ? { ref: tx.ref } : {}), ...(askCounts ? { counts: counting } : {}) } as const; close(() => { let short = 0; commit((d) => { if (t.source === 'use') short = payFrom(d, t); else putTx(d, t); }, 'Saved'); if (!categoryId) { say('No category', { label: 'Choose', run: () => { const x = view.d.txs.find((q) => q.id === t.id); if (x) open({ is: 'add', tx: x }); } }); return; } if (goal) { const c = view.d.categories.find((x) => x.id === categoryId)!; say(short ? `${money(short)} of it came from this month's money` : `${c.name}: ${rands(inPot(view.d, c))} left in the pot`); return; } const p = periodAt(view.d, t.date), l = p.start === view.period.start && !view.history && counts(view.d, p, t) ? view.sum.lines.find((x) => x.cat.id === categoryId) : undefined; say(l ? `${l.left < 0 ? `${l.cat.name}: ${money(-l.left)} over` : `${l.cat.name}: ${rands(l.left)} left`}` : 'Saved'); }); };
   /** Spending added from an earlier month belongs in that month. */
@@ -79,7 +87,7 @@
   const drop = (note: string, run: (d: Data) => void, levels = 1) => { if (levels > 1) history.go(1 - levels); close(() => commit(run, note)); };
 </script>
 
-{#snippet icons()}<div class="icons" role="group" aria-label="Icon">{#each Object.keys(ICONS).filter((k) => k !== 'none') as k (k)}<button type="button" aria-label={k} aria-pressed={icon === k} onclick={() => { icon = k; }}><Icon name={k} size={21} /></button>{/each}</div>{/snippet}
+{#snippet icons()}<button type="button" class="iconpick" aria-expanded={iconOpen} onclick={() => { iconOpen = !iconOpen; }}><span class="ico" style:--k={hue(icon)}><Icon name={icon} /></span><b>Icon</b><i class:up={iconOpen}><ChevronDown size={18} /></i></button>{#if iconOpen}<div class="icons" role="group" aria-label="Icon" transition:slide={{ duration: 240 }}>{#each Object.keys(ICONS).filter((k) => k !== 'none') as k (k)}<button type="button" aria-label={k} aria-pressed={icon === k} onclick={() => { icon = k; ownIcon = true; iconOpen = false; }}><Icon name={k} size={21} /></button>{/each}</div>{/if}{/snippet}
 
 {#if s.is === 'add'}
   <Sheet title={tx ? 'Edit' : 'Add spending'} {top}>
@@ -93,10 +101,14 @@
 {:else if s.is === 'amount'}
   <Sheet title={s.title} {top}>{#if s.hint}<p class="soft center">{s.hint}</p>{/if}<Keypad bind:value={amount} /><button class="btn" onclick={() => { const c = amount; close(() => s.save(c)); }}>Save</button></Sheet>
 {:else if s.is === 'alloc'}
-  {#if row}{@const rest = view.sum.unassigned + row.alloc - amount}<Sheet title={row.cat.name} {top}><p class="center" class:soft={rest >= 0} class:bad={rest < 0} aria-live="polite">{rest < 0 ? `${money(-rest)} more than you have` : rest ? `${money(rest)} still to divvy up` : 'Nothing left to divvy up'}</p>{#key at}<Keypad bind:value={amount} />{/key}
+  {#if row}{@const rest = view.sum.unassigned + row.alloc - amount}<Sheet title={row.cat.name} {top}>{#if rest > 0}<button class="put" onclick={() => { amount += rest; bump++; }}>Put the other {money(rest)} here</button>{:else}<p class="rest" class:soft={!rest} class:bad={rest < 0} aria-live="polite">{rest ? `${money(-rest)} more than you have` : 'Nothing left to divvy up'}</p>{/if}{#key `${at}${bump}`}<Keypad bind:value={amount} />{/key}
     <div class="two" class:one={!after}><button class="btn" class:quiet={!!after} onclick={() => { saveRow(); close(); }}>{after ? 'Done' : 'Save'}</button>{#if after}<button class="btn" onclick={nextRow}>Next</button>{/if}</div></Sheet>{/if}
 {:else if s.is === 'todo'}
   <Sheet title="To sort out" {top}><div class="list picks">{#each app.data ? todos() : [] as t (t.id)}<button class="row" onclick={() => close(t.run)}><span class="ico" style:--k={t.hot ? 'var(--hot)' : 'var(--brand)'}><Icon name={t.icon} /></span><span class="mid"><b>{t.text}</b></span><ChevronRight size={18} /></button>{/each}</div></Sheet>
+{:else if s.is === 'choose'}{@const x = s.item()}
+  <Sheet title={x?.title ?? ''} {top}>{#if x}<p class="soft">{x.note}</p>
+    <div class="chips choose" role="group" aria-label="Category">{#each cats as c (c.id)}<button class="chip" aria-pressed={x.value === c.id} onclick={() => s.pick(c.id)}><Icon name={c.icon} size={17} />{c.name}</button>{/each}<button class="chip new" onclick={() => open({ is: 'editCategory', made: (id) => s.pick(id) })}><Plus size={17} />New</button></div>
+    {#if x.value}<button class="btn quiet" onclick={() => s.pick(null)}>No category</button>{:else}<button class="btn quiet" onclick={() => s.skip()}>{x.more ? `Skip, ${x.more} more` : 'Skip'}</button>{/if}{/if}</Sheet>
 {:else if s.is === 'compare'}{@const c = app.data ? compare(view.d, view.period, app.now) : null}
   <Sheet title={view.isNow ? 'Against this time last month' : 'Against the month before'} {top}>{#if c}<div class="list picks">{#each c.rows as x (x.cat?.id ?? '')}{@const gap = x.now - x.before}<div class="row"><span class="ico" style:--k={hue(x.cat?.icon ?? 'none')}><Icon name={x.cat?.icon ?? 'none'} /></span><span class="mid"><b>{x.cat?.name ?? 'No category'}</b><small class:bad={gap > 0}>{Math.abs(gap) < 100 ? 'Same' : `${rands(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`}</small></span><span class="num">{rands(x.now)}</span></div>{/each}</div>{/if}</Sheet>
 {:else if s.is === 'leftover'}
@@ -132,13 +144,13 @@
       {#if !l.cat.archived}<button class="btn bad plain" onclick={() => open({ is: 'editCategory', id: s.id })}>Edit category</button>{/if}
     </Sheet>{/if}
 {:else if s.is === 'editCategory'}
-  <Sheet title={old ? 'Edit category' : 'New category'} {top}>
-    <div class="seg" role="group" aria-label="Kind">{#each Object.entries(LOCKS) as [k, t] (k)}<button aria-pressed={kind === k} onclick={() => { kind = k as typeof kind; }}>{t}</button>{/each}</div>
-    <p class="soft about">{ABOUT[kind]}</p>
-    <label class="field"><span>Name</span><input bind:value={name} maxlength="40" autocomplete="off" /></label>
+  <Sheet title={old ? 'Edit category' : known ? TITLES[kind] : 'New category'} {top}>
+    {#if !known}<div class="chips kinds" role="group" aria-label="Kind">{#each Object.entries(LOCKS) as [k, t] (k)}<button class="chip" aria-pressed={kind === k} onclick={() => { kind = k as typeof kind; named(); }}>{t}</button>{/each}</div>{/if}
+    {#if !known || yearly}<p class="soft about">{ABOUT[kind]}</p>{/if}
+    <label class="field"><span>Name</span><input bind:value={name} oninput={named} maxlength="40" autocomplete="off" /></label>
     {#if hasPot({ kind })}
-      <div class="two"><label class="field"><span>{yearly ? 'Yearly cost' : 'How much'}</span><input inputmode="decimal" placeholder="0" bind:value={target} /></label><label class="field"><span>{yearly ? 'Next due' : 'By (optional)'}</span><input type="date" min={app.now} bind:value={by} /></label></div>
-      <label class="field"><span>Already saved</span><input inputmode="decimal" placeholder="0" bind:value={start} /></label>
+      <div class="two"><MoneyField label={yearly ? 'Yearly cost' : 'How much'} bind:value={target} /><label class="field"><span>{yearly ? 'Next due' : 'By (optional)'}</span><input type="date" min={app.now} bind:value={by} /></label></div>
+      <MoneyField label="Already saved" bind:value={start} />
       {#if need !== null && fund?.target}<p class="need">{need ? `Put away ${money(need)} a month${planned && planned.start > app.now ? ` from ${showDate(planned.start)}` : ''}` : 'You already have enough'}</p>{/if}
     {/if}
     {#if kind === 'bill'}<label class="field"><span>Comes off on (optional)</span><select bind:value={day}><option value={0}>No set day</option>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day of the month' : n}</option>{/each}</select></label>{/if}
@@ -182,9 +194,11 @@
 {:else if s.is === 'passcode'}<Sheet title="Change passcode" {top}><Passcode /></Sheet>{/if}
 <style>
   .rate { margin-top: 10px; font-weight: 550; } .gapped { height: 16px; }
-  .one { grid-template-columns: 1fr !important; } .picks { margin: 14px -4px 16px; background: var(--sunk); }
+  .choose { margin: 16px 0 20px; } .one { grid-template-columns: 1fr !important; } .picks { margin: 14px -4px 16px; background: var(--sunk); }
   .note { min-height: 46px; margin-bottom: 12px; } .cats { max-height: max(116px, 100dvh - 640px); overflow-y: auto; margin: 0 -4px 14px; padding: 2px 4px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; } .center { text-align: center; margin-bottom: 8px; } .big { font-size: 38px; font-weight: 670; letter-spacing: -.03em; line-height: 1.15; } .flat { margin: 0 -14px; background: none; } .good { color: var(--everyday); } .plain { color: var(--brand); } .danger { background: var(--bad); color: var(--card); }
   .chk { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 12px; font-size: 15px; } .chk input { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
-  .about { margin: -4px 0 16px; } .need { background: var(--tint); padding: 12px 14px; border-radius: 12px; margin-bottom: 16px; font-weight: 550; } .pot { height: 10px; border-radius: 5px; background: var(--sunk); margin: 14px 0; overflow: hidden; } .pot i { display: block; height: 100%; border-radius: 5px; background: var(--k); transition: width .5s var(--ease); } .new { color: var(--brand); } .two .field { margin-bottom: 0; }
+  .about { margin: -4px 0 16px; } .need { background: var(--tint); padding: 12px 14px; border-radius: 12px; margin-bottom: 16px; font-weight: 550; } .pot { height: 10px; border-radius: 5px; background: var(--sunk); margin: 14px 0; overflow: hidden; } .pot i { display: block; height: 100%; border-radius: 5px; background: var(--k); transition: width .5s var(--ease); } .new { color: var(--brand); } .two :global(.field) { margin-bottom: 0; } .kinds { margin-bottom: 14px; } .kinds .chip { padding: 0 13px; }
+  .iconpick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-bottom: 16px; } .iconpick b { font-weight: 550; } .iconpick i { margin-left: auto; color: var(--soft); display: grid; transition: rotate .25s var(--ease); } .iconpick i.up { rotate: 180deg; }
+  .put { display: block; margin: 0 auto 6px; min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--tint); color: var(--brand); font-weight: 600; } .rest { min-height: 44px; margin-bottom: 6px; display: grid; place-items: center; }
   .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin-bottom: 20px; } .icons button { height: 46px; display: grid; place-items: center; border-radius: 12px; color: var(--soft); } .icons [aria-pressed=true] { background: var(--brand); color: var(--on-brand); } .line::before { left: 14px !important; } .line { padding-right: 4px; } .gap { width: 44px; }
 </style>
