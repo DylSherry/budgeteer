@@ -165,7 +165,7 @@ export function review(d: Data, rows: Row[]): Review[] {
 }
 export const spans = (rows: Row[], p: Period) => rows.some((r) => r.date >= p.start && r.date <= p.end);
 const WORDS: [RegExp, string][] = [
-  [/insur/i, 'shield'],
+  [/insur/i, 'shield'], [/alcohol|\bbeers?\b|\bwine\b|\bdrinks?\b|\bbooze\b|\bpub\b|\bliquor\b/i, 'beer'], [/nicotine|\bvelos?\b|\bzyn\b|\bsnus\b|\bpouches\b/i, 'pouches'],
   [/\b(rent|bond|home|house|levies|levy|flat)\b/i, 'home'], [/grocer|supermarket/i, 'cart'], [/petrol|fuel|transport|\bcar\b|taxi|bus\b|train/i, 'car'], [/wi-?fi|internet|fibre/i, 'wifi'],
   [/holiday|vacation|\btrip\b|travel|flight/i, 'travel'], [/\bpets?\b|\bdogs?\b|\bcats?\b|\bvet\b/i, 'pet'], [/stud(y|ies)|course|school|univers|\bbooks?\b|tuition/i, 'study'], [/gift|birthday|christmas|present/i, 'gift'],
   [/invest|shares|unit trust|\betfs?\b|retire/i, 'growth'], [/saving|emergency|rainy/i, 'piggy'], [/bank|fees/i, 'bank'], [/medical|doctor|health|medic/i, 'health'], [/eating out|takeaway|lunch|dinner|\bfood\b/i, 'food'],

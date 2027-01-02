@@ -31,5 +31,5 @@ it('skips what is already there and learns shops', () => {
 });
 
 it('category names get a fitting icon', () => {
-  for (const [name, icon] of [['Hockey club', 'hockey'], ['Vacation', 'travel'], ['Self-care', 'selfcare'], ['Rent', 'home'], ['Car insurance', 'shield'], ['Emergency fund', 'piggy'], ['Medical aid', 'health'], ['Eating out', 'food'], ['Phone and data', 'phone'], ['Climbing gym', 'climbing'], ['Netflix', 'repeat'], ['Zzz', null]] as const) expect([name, iconFor(name)]).toEqual([name, icon]);
+  for (const [name, icon] of [['Hockey club', 'hockey'], ['Vacation', 'travel'], ['Self-care', 'selfcare'], ['Rent', 'home'], ['Car insurance', 'shield'], ['Emergency fund', 'piggy'], ['Medical aid', 'health'], ['Eating out', 'food'], ['Phone and data', 'phone'], ['Climbing gym', 'climbing'], ['Netflix', 'repeat'], ['Alcohol', 'beer'], ['Nicotine', 'pouches'], ['Velo', 'pouches'], ['Zzz', null]] as const) expect([name, iconFor(name)]).toEqual([name, icon]);
 });
