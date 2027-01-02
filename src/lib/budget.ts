@@ -155,9 +155,10 @@ export const rootOf = (d: Data, id: string | null) => { const c = d.categories.f
 export const partsOf = (d: Data, id: string) => d.categories.filter((c) => c.parentId === id);
 const flows = (d: Data, plan: Plan) => (plan.flow ?? []).map((id) => d.categories.find((c) => c.id === id)).filter((c): c is Category => !!c && !c.archived && (c.kind === 'save' || c.kind === 'goal'));
 /** Everyone's amount for a month. What isn't planned goes to the first in line, up to what it can take, then to the next. */
-export function allocate(d: Data, plan: Plan, cap: (c: Category) => number, moved: Record<string, number> = {}): Record<string, number> {
+export function allocate(d: Data, plan: Plan, cap: (c: Category) => number, moved: Record<string, number> = {}, spent?: { has(id: string): boolean }): Record<string, number> {
   const line = flows(d, plan), auto = new Set(line.map((c) => c.id)), out: Record<string, number> = {};
-  for (const c of d.categories) if (!c.parentId && !auto.has(c.id)) { const n = Math.max(0, (plan.alloc[c.id] ?? 0) + (moved[c.id] ?? 0)); if (n) out[c.id] = n; }
+  // A removed category only holds money in a month it was used in.
+  for (const c of d.categories) if (!c.parentId && !auto.has(c.id) && (!c.archived || spent?.has(c.id))) { const n = Math.max(0, (plan.alloc[c.id] ?? 0) + (moved[c.id] ?? 0)); if (n) out[c.id] = n; }
   let room = Math.max(0, plan.income - Object.values(out).reduce((a, b) => a + b, 0));
   for (const c of line) { const n = Math.min(room, cap(c)); out[c.id] = n; room -= n; }
   return out;
@@ -169,7 +170,7 @@ export function summarise(d: Data, p: Period, now: string): Summary {
   const own = planFor(d, p), got = within(d.got, p), plan = got === undefined ? own : { ...own, income: got }, spent = new Map<string | null, number>();
   let back = 0;
   for (const t of d.txs) if (inPeriod(t, p) && counts(d, p, t)) if (t.source === 'back') back -= t.amount; else if (t.source !== 'use') spent.set(t.categoryId, (spent.get(t.categoryId) ?? 0) + t.amount);
-  const alloc = allocate(d, plan, canTake(d, p), within(d.moves, p)), auto = new Set(flows(d, plan).map((c) => c.id)), kept = keptInto(d, p, now);
+  const alloc = allocate(d, plan, canTake(d, p), within(d.moves, p), { has: (id) => !!spent.get(id) || partsOf(d, id).some((c) => !!spent.get(c.id)) }), auto = new Set(flows(d, plan).map((c) => c.id)), kept = keptInto(d, p, now);
   const lines = d.categories.filter((c) => !(c.parentId && d.categories.some((x) => x.id === c.parentId))).map((cat): Line => {
     const parts = partsOf(d, cat.id).map((c): Line => { const n = spent.get(c.id) ?? 0; return { cat: c, alloc: c.limit ?? 0, spent: n, left: (c.limit ?? 0) - n, kept: 0, auto: false, parts: [] }; }).filter((l) => !l.cat.archived || l.spent);
     const a = alloc[cat.id] ?? 0, k = kept[cat.id] ?? 0, n = (spent.get(cat.id) ?? 0) + parts.reduce((x, l) => x + l.spent, 0);
@@ -382,7 +383,10 @@ export function removeCategory(d: Data, id: string, p: Period) {
   for (const c of partsOf(d, id)) putInside(d, c.id, null);
   if (d.txs.some((t) => t.categoryId === id)) d.categories.find((c) => c.id === id)!.archived = true;
   else d.categories = d.categories.filter((c) => c.id !== id);
-  editPlan(d, p, (plan) => { delete plan.alloc[id]; if (plan.flow) plan.flow = plan.flow.filter((x) => x !== id); });
+  const clear = (plan: Plan) => { delete plan.alloc[id]; if (plan.flow) plan.flow = plan.flow.filter((x) => x !== id); };
+  editPlan(d, p, clear);
+  // Plans that start later lose it too.
+  for (const [k, plan] of Object.entries(d.plans)) if (k > p.end) clear(plan);
   for (const [k, v] of Object.entries(d.rules)) if (v === id) delete d.rules[k];
 }
 export function removeAccount(d: Data, id: string) {
