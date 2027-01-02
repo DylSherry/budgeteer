@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { comingPaydays, firstPay, isWaiting, setBalance, setFirstPay, setPayday, showDate } from '../lib/budget';
+  import { comingPaydays, dayDiff, firstPay, isWaiting, setBalance, setFirstPay, setPayday, showDate } from '../lib/budget';
   import * as vault from '../lib/vault';
   import { makeBackup } from '../backup.svelte';
   import { findUpdate, installUpdate, shareApp, VERSION } from '../pwa';
@@ -32,7 +32,8 @@
 {:else}
   <h3>Budget</h3>
   <label class="set"><span>Payday<small>Your budget starts over on this day</small></span><select value={view.d.payday} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => setPayday(d, n, app.now)); }}>{#each Array.from({ length: 31 }, (_, i) => i + 1) as n (n)}<option value={n}>{n === 31 ? 'Last day' : n}</option>{/each}</select></label>
-  <label class="set"><span>First payday<small>If you haven't been paid yet</small></span><select value={waiting ? firstPay(view.d) : ''} onchange={(e) => chooseFirst(e.currentTarget.value)}><option value="">Already paid</option>{#each paydays as p (p)}<option value={p}>{showDate(p)}</option>{/each}</select></label>
+  {#if waiting || (!view.d.first && dayDiff(view.d.created, app.now) < 45)}<label class="set"><span>First payday<small>If you haven't been paid yet</small></span><select value={waiting ? firstPay(view.d) : ''} onchange={(e) => chooseFirst(e.currentTarget.value)}><option value="">Already paid</option>{#each paydays as p (p)}<option value={p}>{showDate(p)}</option>{/each}</select></label>{/if}
+  <button class="set" onclick={() => open({ is: 'changes' })}>Recent changes</button>
   <h3>Security</h3>
   {#if canBio || bio}<button class="set" role="switch" aria-checked={bio} disabled={!!busy} onclick={toggleBio}><span>Fingerprint unlock<small>{busy === 'bio' ? 'Waiting for your phone…' : 'Your passcode always works too'}</small></span><i class="sw" class:on={bio}></i></button>{#if bioNote}<p class="err" role="alert" style:margin-top="12px">{bioNote}</p>{/if}{/if}
   <label class="set"><span>Lock after</span><select value={view.d.lockMinutes} onchange={(e) => { const n = +e.currentTarget.value; commit((d) => { d.lockMinutes = n; }); }}>{#each [1, 2, 5, 15] as n (n)}<option value={n}>{n} {n === 1 ? 'minute' : 'minutes'}</option>{/each}</select></label>

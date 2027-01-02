@@ -9,7 +9,7 @@
   let lines = $state<BudgetLine[]>([]), income = $state<number | null>(null), usePay = $state(true), replace = $state(true), text = $state(''), error = $state(''), busy = $state(false);
   // Before a first pay, a monthly budget belongs to the plan that starts with it.
   const into = $derived(isWaiting(view.d, app.now) ? periodAt(view.d, addDays(view.current.end, 1)) : view.current);
-  const KINDS: Record<Kind, string> = { everyday: 'Everyday', bill: 'Bill', yearly: 'Yearly', goal: 'Goal', save: 'Savings' };
+  const KINDS: Record<Kind, string> = { everyday: 'Everyday', bill: 'Bill', yearly: 'Yearly', goal: 'Saving', save: 'Tax-free or linked saving' };
   async function read(src: Uint8Array | string) {
     busy = true; error = '';
     try { const b = await readBudget(src); if (b) { lines = b.lines; income = b.income; } else error = "Couldn't find a budget in that. It needs a column with names and a column with amounts."; }

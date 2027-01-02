@@ -1,8 +1,9 @@
 /** Everything that's waiting for an answer, most pressing first. */
-import { dayDiff, leftover, money, rands, showDate, staleAccounts } from './lib/budget';
+import { addDays, dayDiff, leftover, money, rands, setBalance, showDate, staleAccounts } from './lib/budget';
+import { astray } from './lib/places';
 import { roomLeft, taxYear, usedLife, usedYear, LIFETIME } from './lib/taxfree';
 import { makeBackup } from './backup.svelte';
-import { app, open, view } from './store.svelte';
+import { app, commit, open, view } from './store.svelte';
 
 export interface Todo { id: string; text: string; icon: string; hot?: boolean; run: () => void }
 export function todos(): Todo[] {
@@ -15,9 +16,11 @@ export function todos(): Todo[] {
     const over = leftover(d, app.now);
     if (over) out.push({ id: 'left', text: `${rands(over)} from last month`, icon: 'piggy', run: () => open({ is: 'leftover' }) });
     if (d.draft?.length) { const n = d.draft.filter((r) => r.include).length; out.push({ id: 'import', text: n ? `Finish importing ${n}` : 'Finish importing', icon: 'repeat', run: () => open({ is: 'import' }) }); }
-    if (view.waiting && !s.plan.income) out.push({ id: 'hand', text: 'Add what you have to live on', icon: 'wallet', run: plan });
-    if (s.unassigned > 0 && s.plan.income) out.push({ id: 'plan', text: `${rands(s.unassigned)} unplanned`, icon: 'wallet', run: plan });
+    if (view.waiting && !s.plan.income) out.push({ id: 'hand', text: 'Add what you have to live on', icon: 'wallet', run: () => open({ is: 'amount', title: `Money until ${showDate(addDays(view.current.end, 1))}`, hint: "What's in your account right now. Anything you've already spent is already out of it.", value: 0, save: (c) => commit((x) => setBalance(x, view.current, c, app.now)) }) });
+    if (s.unassigned > 0 && s.plan.income) out.push({ id: 'plan', text: `${rands(s.unassigned)} left over`, icon: 'wallet', run: () => (view.waiting ? plan() : open({ is: 'flow' })) });
   }
+  const off = view.isNow && s.plan.income ? astray(d, app.now) : 0;
+  if (off) out.unshift({ id: 'astray', text: `${money(Math.abs(off))} doesn't add up`, icon: 'wallet', hot: true, run: () => open({ is: 'bank' }) });
   if (s.uncategorised) out.push({ id: 'none', text: `${money(s.uncategorised)} with no category`, icon: 'none', run: () => { app.only = null; app.tab = 'spending'; } });
   if (view.isNow && staleAccounts(d, app.now).length) out.push({ id: 'balances', text: 'Check your balances', icon: 'bank', run: () => open({ is: 'balances' }) });
   const y = taxYear(app.now), tf = d.accounts.find((a) => a.type === 'taxfree');

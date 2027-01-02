@@ -32,6 +32,10 @@ export interface Data {
   folded?: Kind[];
   /** The mark on the lines has been explained. */
   knowsMark?: boolean;
+  /** Ticks have been explained. */
+  knowsTick?: boolean;
+  /** What was changed lately, newest first. */
+  log?: { at: number; text: string; effect?: string }[];
   /** Amounts moved between categories for one month only, by the start of its period. */
   moves?: Record<string, Record<string, number>>;
   /** What came in on a payday when it wasn't the usual pay, by the start of its period. */

@@ -126,6 +126,7 @@ export async function parsePdf(bytes: Uint8Array, password?: string): Promise<Ro
 /** The shop's name without card numbers and references, so next month's visit matches. */
 export const merchant = (desc: string) => desc.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[*_]/g, ' ').replace(/\S*\d\S*/g, ' ').replace(/[^\p{L}& ]/gu, ' ').trim().split(/\s+/).slice(0, 3).join(' ');
 const GUESSES: [RegExp, string][] = [
+  [/\bdates?\b|date night|flowers?|florist|netflorist|anniversary|valentine/i, 'flowers'], [/girlfriend|boyfriend|partner|\blove\b|wedding/i, 'heart'],
   [/hockey/i, 'hockey'], [/climb|boulder|cityrock/i, 'climbing'], [/barber|\bhair|salon|sorbet|\bspa\b/i, 'selfcare'],
   [/uber ?\*? ?eats|mr ?d\b|kfc|nando|mcdonald|steers|burger|pizza|restaurant|cafe|coffee|vida e|kauai|bootlegger/i, 'food'],
   [/checkers|pick ?n ?pay|\bpnp\b|woolworths|\bspar\b|superspar|shoprite|food lover|boxer/i, 'cart'],

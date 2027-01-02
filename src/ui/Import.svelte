@@ -15,6 +15,8 @@
   // Every choice is saved as it's made, so closing or locking loses nothing.
   $effect(() => { const now = $state.snapshot(rows) as Review[]; if (now.length) untrack(() => { if (app.data && JSON.stringify(now) !== JSON.stringify(app.data.draft)) keep((d) => { d.draft = now; }); }); });
   const discard = () => close(() => commit((d) => { delete d.draft; }, 'Import discarded'));
+  // A shared statement joins one that's still being sorted.
+  $effect(() => { const f = app.shared; if (f) untrack(() => { app.shared = null; file = f; locked = false; password = ''; void read(); }); });
   async function read() {
     if (!file) return; busy = true; error = '';
     try {
@@ -23,8 +25,9 @@
       const found = pdf ? await parsePdf(bytes, password || undefined) : parseCsv(new TextDecoder().decode(bytes));
       locked = false; password = '';
       if (!found.length) error = "Couldn't find any transactions in that file. Try a PDF or CSV statement straight from your bank.";
-      else rows = review(view.d, found);
+      else { const old = $state.snapshot(rows) as Review[]; rows = [...old, ...review(view.d, found).filter((r) => !old.some((o) => o.ref === r.ref))]; }
     } catch (e) { if (e instanceof NeedsPassword) { if (locked) error = "That password didn't open the file."; locked = true; } else error = "Couldn't read that file. Try a PDF or CSV statement straight from your bank."; }
+    if (error && rows.length) toast(error);
     busy = false;
   }
   const picked = $derived(rows.filter((r) => r.include)), WHY = { imported: 'Already imported', added: 'Looks already added', in: 'Money in', '': '' };
@@ -59,7 +62,7 @@
     }, to ? `${list.length} added, ${showDate(to.start)} to ${showDate(to.end)}` : `${list.length} added`));
   }
 </script>
-{#if !rows.length}
+{#if !rows.length || locked}
   <p>Choose a PDF or CSV statement. It's read on your phone and never uploaded.</p>
   <label class="pick"><FileText size={26} /><b>{busy ? 'Reading…' : file ? file.name : 'Choose a file'}</b><input class="vh" type="file" accept=".pdf,.csv,application/pdf,text/csv" disabled={busy} onchange={(e) => { file = e.currentTarget.files?.[0] ?? null; e.currentTarget.value = ''; locked = false; password = ''; read(); }} /></label>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
