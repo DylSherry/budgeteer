@@ -5,10 +5,14 @@
   import { app, open, view } from '../store.svelte';
   import Icon, { hue } from './Icon.svelte';
   import LineChart from './LineChart.svelte';
+  import Pots from './Pots.svelte';
+  let pots = $state(false);
   const total = $derived(totalSeries(view.d.accounts));
 </script>
 <div class="page">
   <header><h1>Accounts</h1>{#if view.d.accounts.filter((a) => a.entries.length).length > 1}<button class="link" onclick={() => open({ is: 'balances' })}>Update all</button>{/if}</header>
+  <div class="seg" role="group" aria-label="Show"><button aria-pressed={!pots} onclick={() => { pots = false; }}>Balances</button><button aria-pressed={pots} onclick={() => { pots = true; }}>Pots</button></div>
+  {#if pots}<Pots />{:else}
   {#if total.length}
     <section class="hero"><p class="big">{rands(total.at(-1)?.value ?? 0)}</p>{#if total.length > 1}<LineChart points={total} />{/if}</section>
   {/if}
@@ -18,5 +22,6 @@
     {:else}<div class="empty"><b>No accounts yet</b>Add your savings and investments to watch them change over time.</div>{/each}
     <button class="row add" onclick={() => open({ is: 'editAccount' })}><span class="ico"><Plus size={19} /></span>Add an account</button>
   </div>
+  {/if}
 </div>
 <style>.need { color: var(--brand); font-weight: 600; } .big { font-size: 50px; font-weight: 600; letter-spacing: -.04em; line-height: 1.1; margin-bottom: 14px; } .hero { padding: 18px 6px 6px; } .add { color: var(--brand); font-weight: 600; } .add .ico { color: var(--brand); background: var(--tint); }</style>

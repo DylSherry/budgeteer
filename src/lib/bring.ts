@@ -1,13 +1,15 @@
 /** Puts a budget from a spreadsheet into the plan. */
-import { editPlan, hasPot, putInside, uid, type Category, type Data, type Period } from './budget';
+import { editPlan, hasPot, putInside, uid, type Category, type Data, type Kind, type Period } from './budget';
 import type { BudgetLine } from './budgetfile';
 import { iconFor } from './statement';
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, ''), taxfree = (s: string) => /tax.?free|tfsa/i.test(s);
-/** The category a line would update, if there already is one. */
-export function matchFor(d: Data, l: Pick<BudgetLine, 'name'>): Category | undefined {
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && w !== 'and');
+/** The category a line would update, if there already is one. "Gifts and surprises" updates Gifts. */
+export function matchFor(d: Data, l: Pick<BudgetLine, 'name'> & { kind?: Kind }): Category | undefined {
   const live = d.categories.filter((c) => !c.archived);
-  return live.find((c) => key(c.name) === key(l.name)) ?? (taxfree(l.name) ? live.find((c) => c.kind === 'save' && (taxfree(c.name) || d.accounts.find((a) => a.id === c.accountId)?.type === 'taxfree')) : undefined);
+  return live.find((c) => key(c.name) === key(l.name)) ?? (taxfree(l.name) ? live.find((c) => c.kind === 'save' && (taxfree(c.name) || d.accounts.find((a) => a.id === c.accountId)?.type === 'taxfree')) : undefined)
+    ?? live.find((c) => !c.parentId && c.kind === l.kind && words(c.name).length > 0 && words(c.name).every((w) => words(l.name).includes(w)));
 }
 export function bring(d: Data, p: Period, lines: BudgetLine[], income: number | null, replace: boolean) {
   const add = (c: Omit<Category, 'id'>) => { const x = { id: uid(), ...c }; d.categories.push(x); return x; };

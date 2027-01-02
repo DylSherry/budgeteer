@@ -1,10 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { slide } from 'svelte/transition';
-  import { ArrowUp, ChevronDown, ChevronRight, Plus, Trash2, X } from '@lucide/svelte';
+  import { ArrowUp, Check, ChevronDown, ChevronRight, Plus, Trash2, X } from '@lucide/svelte';
   import { addDays, compare, confirmPay, counts, dueOn, editPlan, growth, hasPot, inPeriod, inPot, isWaiting, leftover, lineOf, money, monthlyNeed, movedBy, moveTo, pace, partsOf, payFrom, periodAt, planFor, putInside, putTx, rands, removeAccount, removeCategory, removeTx, rootOf, series, setTotal, settle, showDate, takeOut, toggleDone, uid, worth, type AccountType, type Category, type Data } from '../lib/budget';
   import { forecast } from '../lib/forecast';
   import { fillMonthly, setUsed, taxYear, usedLife, usedYear } from '../lib/taxfree';
+  import { setPlace, whereIs } from '../lib/places';
   import { iconFor } from '../lib/statement';
   import { todos } from '../todo';
   import { app, cheer, close, commit, keep, open, say, view, type Sheet as S } from '../store.svelte';
@@ -84,8 +85,9 @@
   // svelte-ignore state_referenced_locally
   if (s.is === 'leftover' && !view.sum.carried) setTimeout(cheer, 250);
   const useSpare = (to: Parameters<typeof settle>[3], note: string) => { const n = spare; close(() => commit((d) => settle(d, app.now, n, to), note)); };
+  let placeTo = $state(s.is === 'place' ? view.d.categories.find((c) => c.id === s.id)?.accountId ?? '' : ''), placeAll = $state(false);
   function saveCategory() {
-    const c: Category = { id: old?.id ?? uid(), name: name.trim(), icon, kind, ...((kind === 'save' || hasPot({ kind })) && linked ? { accountId: linked } : {}), ...(fund ? { fund: $state.snapshot(fund) } : {}), ...(kind === 'bill' && day ? { day } : {}), ...(old?.fast && kind === 'save' ? { fast: true } : {}), ...(old?.rate !== undefined && kind === 'goal' ? { rate: old.rate } : {}), ...(kind === 'everyday' && !inside && keeps ? { keep: old?.keep ?? (planned?.start ?? view.period.start) } : {}), ...(kind === 'everyday' && old?.parentId ? { parentId: old.parentId } : {}), ...(kind === 'everyday' && inside && limit ? { limit } : {}) };
+    const c: Category = { id: old?.id ?? uid(), name: name.trim(), icon, kind, ...((kind === 'save' || hasPot({ kind })) && linked ? { accountId: linked } : {}), ...(fund ? { fund: { ...$state.snapshot(fund), ...(old?.fund?.startIn ? { startIn: old.fund.startIn } : {}) } } : {}), ...(kind === 'bill' && day ? { day } : {}), ...(old?.fast && kind === 'save' ? { fast: true } : {}), ...(old?.rate !== undefined && kind === 'goal' ? { rate: old.rate } : {}), ...(kind === 'everyday' && !inside && keeps ? { keep: old?.keep ?? (planned?.start ?? view.period.start) } : {}), ...(kind === 'everyday' && old?.parentId ? { parentId: old.parentId } : {}), ...(kind === 'everyday' && inside && limit ? { limit } : {}) };
     const set = need !== null && (old?.fund?.target !== fund?.target || old?.fund?.by !== fund?.by || old?.fund?.start !== fund?.start) && !flowIn ? need : null, into = planned, host = kind === 'everyday' ? inside : '', pour = flowIn && (kind === 'save' || kind === 'goal'), made = s.is === 'editCategory' ? s.made : undefined;
     close(() => { commit((d) => { const i = d.categories.findIndex((x) => x.id === c.id); if (i < 0) d.categories.push(c); else d.categories[i] = c; if (host !== (c.parentId ?? '')) { putInside(d, c.id, host || null); if (host && limit) d.categories.find((x) => x.id === c.id)!.limit = limit; } if (into && pour !== !!planFor(d, into).flow?.includes(c.id)) editPlan(d, into, (p) => { p.flow = (p.flow ?? []).filter((x) => x !== c.id); if (pour) p.flow.push(c.id); delete p.alloc[c.id]; }); if (set !== null && into) editPlan(d, into, (p) => { p.alloc[c.id] = set; }); }, set ? 'Saved' : undefined); made?.(c.id); if (set) say(`${money(set)} a month added to your plan`); });
   }
@@ -259,6 +261,13 @@
   <Sheet title="Tax-free limit" {top}><p class="soft" style:margin-bottom="14px">What you've put in, not what it's worth now. Your provider can tell you.</p>
     <MoneyField label="Since {showDate(y.start, { day: 'numeric', month: 'long', year: 'numeric' })}" bind:value={yearIn} /><MoneyField label="In your whole life" bind:value={lifeIn} />
     <button class="btn" onclick={() => { const a = yearIn, b = lifeIn; close(() => commit((d) => setUsed(d, app.now, a, b), 'Saved')); }}>Save</button></Sheet>
+{:else if s.is === 'place'}{@const c = view.d.categories.find((x) => x.id === s.id)}
+  {#if c}{@const now = whereIs(view.d, c)}{@const elsewhere = Object.entries(now).filter(([id]) => id && id !== placeTo).reduce((n, [, x]) => n + x, 0)}
+  <Sheet title={c.name} {top}><p class="big">{money(Math.max(0, inPot(view.d, c)))}</p><p class="soft">Kept in</p>
+    <div class="list picks">{#each view.d.accounts as a (a.id)}<button class="row" aria-pressed={placeTo === a.id} onclick={() => { placeTo = a.id; }}><span class="ico" style:--k={hue(TYPES[a.type][1])}><Icon name={TYPES[a.type][1]} /></span><span class="mid"><b>{a.name}</b></span>{#if now[a.id]}<span class="num">{money(now[a.id]!)}</span>{/if}{#if placeTo === a.id}<Check size={20} color="var(--brand)" />{/if}</button>{/each}<button class="row" onclick={() => open({ is: 'editAccount' })}><span class="ico"><Plus size={19} /></span><span class="mid"><b>Add an account</b></span></button></div>
+    {#if placeTo && elsewhere}<label class="chk"><input type="checkbox" bind:checked={placeAll} /> I moved the {money(elsewhere)} there too</label>{/if}
+    <button class="btn" disabled={!placeTo} onclick={() => { const id = c.id, to = placeTo, all = placeAll && elsewhere > 0; close(() => commit((d) => setPlace(d, id, to, all, app.now, uid), 'Saved')); }}>Save</button>
+    <button class="btn bad plain" onclick={() => open({ is: 'category', id: c.id })}>See what went in and out</button></Sheet>{/if}
 {:else if s.is === 'bring'}<Sheet title="Import a budget" {top} full><Bring /></Sheet>
 {:else if s.is === 'editAccount'}
   <Sheet title={oldAcc ? 'Edit account' : 'New account'} {top}>

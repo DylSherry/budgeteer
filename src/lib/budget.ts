@@ -6,13 +6,13 @@ import { fillMonthly, landsOn, roomLeft } from './taxfree';
 export type Kind = 'bill' | 'yearly' | 'everyday' | 'save' | 'goal';
 export const hasPot = (c?: { kind: Kind }) => c?.kind === 'goal' || c?.kind === 'yearly';
 /** A target of 0 means there's no end to it. */
-export interface Fund { target: number; by?: string; yearly?: boolean; start: number }
+export interface Fund { target: number; by?: string; yearly?: boolean; start: number; /** Where the money was that it started with. */ startIn?: string }
 export interface Category { id: string; name: string; icon: string; kind: Kind; accountId?: string; archived?: boolean; fund?: Fund; /** Shares the amount of this category instead of having its own. One level deep. */ parentId?: string; /** An own limit inside the category it's part of. */ limit?: number; /** Keeps unspent money for the next month, since the period starting on this day. */ keep?: string; /** Tax-free savings that fill the yearly limit as soon as they can, instead of evenly over the year. */ fast?: boolean; /** Growth a year to show in the forecast. */ rate?: number; /** Day of the month a bill comes off. 31 is the last day. */ day?: number }
 /** income is take-home pay. pay is what it was worked out from, if it was entered before tax. */
 export interface Plan { income: number; /** income is what was in the account on this day, so earlier spending is already out of it. */ asOf?: string; pay?: Pay; alloc: Record<string, number>; /** Savings and goals that share whatever isn't planned, first one first. */ flow?: string[] }
 /** 'put' and 'tick' fill a goal, and 'use' spends what's in it, so it doesn't count against the month. 'back' is money taken out of savings to spend; its amount is negative. Positive amounts are money spent. Negative amounts are refunds or downward corrections. */
 export interface Tx { id: string; date: string; amount: number; categoryId: string | null; note: string; source: 'quick' | 'import' | 'total' | 'tick' | 'back' | 'put' | 'use'; ref?: string; /** Set when it's known whether this counts against the budget. */ counts?: boolean }
-export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string }
+export interface Entry { id: string; date: string; kind: 'balance' | 'in'; amount: number; txId?: string; /** Money moved here for this goal. */ pot?: string }
 export type AccountType = 'spending' | 'savings' | 'taxfree' | 'investment';
 export interface Account { id: string; name: string; type: AccountType; entries: Entry[] }
 export interface Data {
@@ -291,7 +291,8 @@ export function putTx(d: Data, t: Tx) {
   const i = d.txs.findIndex((x) => x.id === t.id);
   if (i < 0) d.txs.push(t); else d.txs[i] = t;
   const accountId = d.categories.find((c) => c.id === t.categoryId)?.accountId;
-  d.accounts.find((a) => a.id === accountId)?.entries.push({ id: uid(), date: t.date, kind: 'in', amount: t.source === 'use' ? -t.amount : t.amount, txId: t.id });
+  // Setting money aside in the account it's already in changes nothing there.
+  d.accounts.find((a) => a.id === accountId && a.type !== 'spending')?.entries.push({ id: uid(), date: t.date, kind: 'in', amount: t.source === 'use' ? -t.amount : t.amount, txId: t.id });
 }
 
 /** What's in a goal's pot, optionally only up to a date. */
