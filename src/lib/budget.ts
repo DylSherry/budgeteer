@@ -28,6 +28,8 @@ export interface Data {
   carried?: Record<string, number>;
   /** Spending that was typed but not saved, offered again on the same day. */
   typing?: { on: string; amount: number; categoryId: string | null; note: string; date: string };
+  /** Sections of the plan that are folded away. */
+  folded?: Kind[];
   /** The mark on the lines has been explained. */
   knowsMark?: boolean;
   /** Amounts moved between categories for one month only, by the start of its period. */
