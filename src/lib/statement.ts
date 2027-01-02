@@ -27,7 +27,7 @@ export function readMoney(s: string): number | null {
   return Math.round(+t * 100) * (neg ? -1 : 1);
 }
 
-function cells(text: string): string[][] {
+export function cells(text: string): string[][] {
   const head = text.slice(0, 2000), sep = [',', ';', '\t'].sort((a, b) => head.split(b).length - head.split(a).length)[0]!;
   const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false;
   for (let i = 0; i < text.length; i++) {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { ChevronDown, ChevronRight, FileUp, Search, X } from '@lucide/svelte';
-  import { addDays, compare, inPeriod, isMove, money, rands, search, showDate, spentOf, type Tx } from '../lib/budget';
+  import { addDays, compare, inPeriod, isMove, money, rands, rootOf, search, showDate, spentOf, type Tx } from '../lib/budget';
   import { app, open, view } from '../store.svelte';
   import { slide } from 'svelte/transition';
   import Icon from './Icon.svelte';
@@ -9,8 +9,10 @@
   import TxRow from './TxRow.svelte';
   let filter = $state<string | null | 'all'>(untrack(() => app.only));
   untrack(() => { app.only = 'all'; });
-  const p = $derived(view.period), all = $derived(view.d.txs.filter((t) => inPeriod(t, p))), used = $derived(view.d.categories.filter((c) => all.some((t) => t.categoryId === c.id)));
-  const shown = $derived(filter === 'all' || !all.some((t) => t.categoryId === filter) ? all : all.filter((t) => t.categoryId === filter));
+  const p = $derived(view.period), all = $derived(view.d.txs.filter((t) => inPeriod(t, p))), used = $derived(view.d.categories.filter((c) => all.some((t) => t.categoryId === c.id || rootOf(view.d, t.categoryId)?.id === c.id)));
+  /** A category also shows what's inside it. */
+  const fits = (t: Tx) => t.categoryId === filter || (!!filter && rootOf(view.d, t.categoryId)?.id === filter);
+  const shown = $derived(filter === 'all' || !all.some((t) => fits(t)) ? all : all.filter(fits));
   let finding = $state(false), text = $state(''), moved = $state(false);
   const found = $derived(finding ? search(view.d, text) : []);
   // Savings and goals sit apart, so the days add up to what was spent.

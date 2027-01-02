@@ -8,10 +8,10 @@
   import Months from './Months.svelte';
   import Runway from './Runway.svelte';
   const p = $derived(view.period), s = $derived(view.sum), past = $derived(view.history);
-  const of = (...kinds: string[]) => s.lines.filter((l) => kinds.includes(l.cat.kind) && (past ? l.spent : l.alloc || l.spent || (hasPot(l.cat) && !l.cat.archived)));
+  const of = (...kinds: string[]) => s.lines.filter((l) => kinds.includes(l.cat.kind) && (past ? l.spent : l.alloc || l.spent || l.kept || (hasPot(l.cat) && !l.cat.archived)));
   const groups = $derived([{ id: 'aside', title: 'Set aside', lines: of('save', 'goal', 'yearly') }, { id: 'bills', title: 'Bills', lines: of('bill') }]);
   const everyday = $derived(of('everyday')), month = $derived(s.daysLeft ? Math.min(100, (s.elapsed + 1) / p.days * 100) : 100);
-  const pool = $derived(s.everydayPlan + s.back + s.carried), used = $derived(pool > 0 ? Math.min(100, Math.max(0, (1 - s.left / pool) * 100)) : s.left < 0 ? 100 : 0);
+  const pool = $derived(s.everydayPlan + s.kept + s.back + s.carried), used = $derived(pool > 0 ? Math.min(100, Math.max(0, (1 - s.left / pool) * 100)) : s.left < 0 ? 100 : 0);
   const hot = $derived(!past && (s.left < 0 || (s.daysLeft > 0 && s.elapsed >= 3 && used > month * 1.15)));
   const todo = $derived(todos());
   // Changes to an earlier month have to be asked for each time.
@@ -37,7 +37,7 @@
 {#snippet line(value: number, mark: number | null, warn: boolean)}<span class="track" class:hot={warn}><i style:width="{Math.min(100, Math.max(0, value))}%"></i>{#if mark !== null}<u style:left="{mark}%"></u>{/if}</span>{/snippet}
 {#snippet item(l: Line)}{@const done = isDone(l)}{@const f = l.cat.fund}{@const on = due(l)}
   <div class="row" class:done={done && !past}><button class="open" onclick={() => open({ is: 'category', id: l.cat.id })}><span class="ico" style:--k={hue(l.cat.icon)}><Icon name={l.cat.icon} /></span>
-    <span class="mid"><span class="top"><b>{l.cat.name}</b>{#if l.alloc || l.spent}<span class="num">{plain(!past && l.left > 0 ? l.left : l.spent)}</span>{/if}</span>{#if f && !past}{@render line(inPot(view.d, l.cat) / f.target * 100, null, false)}{/if}{#if on}<small class:hot={f || on < app.now}>{when(on)}</small>{/if}</span></button>
+    <span class="mid"><span class="top"><b>{l.cat.name}</b>{#if l.alloc || l.spent}<span class="num">{plain(!past && l.left > 0 ? l.left : l.spent)}</span>{/if}</span>{#if f?.target && !past}{@render line(inPot(view.d, l.cat) / f.target * 100, null, false)}{/if}{#if on}<small class:hot={f || on < app.now}>{when(on)}</small>{/if}</span></button>
     {#if !past && (l.alloc || l.spent)}{#if view.fixed}<span class="tick still" class:done>{#if done}<span><Check size={15} strokeWidth={3} /></span>{/if}</span>{:else}<button class="tick" class:done role="checkbox" aria-checked={done} aria-label="{l.cat.name} {word(l)}" onclick={() => tick(l)}><span><Check size={15} strokeWidth={3} /></span></button>{/if}{/if}</div>
 {/snippet}
 <div class="glow" class:hot></div>
@@ -61,10 +61,10 @@
 
   <div class="sect first"><h2>Everyday</h2>{#if everyday.length}<span>{past ? 'spent' : 'left'}</span>{/if}</div>
   <div class="list">
-    {#each everyday as l (l.cat.id)}{@const x = past ? 'none' : pace(l, s, p)}{@const warn = x === 'over' || x === 'fast'}
+    {#each everyday as l (l.cat.id)}{@const x = past ? 'none' : pace(l, s, p)}{@const warn = x === 'over' || x === 'fast'}{@const has = l.alloc + l.kept}
       <button class="row" onclick={() => open({ is: 'category', id: l.cat.id })} aria-label="{l.cat.name}: {past ? `${money(l.spent)} spent` : l.left < 0 ? `${money(-l.left)} over` : `${rands(l.left)} left`}{x === 'fast' ? ', ahead of the month' : ''}">
         <span class="ico" style:--k={hue(l.cat.icon)}><Icon name={l.cat.icon} /></span>
-        <span class="mid"><span class="top"><b>{l.cat.name}</b><span class="num" class:hot={warn}>{plain(past ? l.spent : l.left)}</span></span>{#if !past}{@render line(l.alloc ? l.spent / l.alloc * 100 : l.spent > 0 ? 100 : 0, s.daysLeft && s.elapsed ? month : null, warn)}{/if}</span>
+        <span class="mid"><span class="top"><b>{l.cat.name}</b><span class="num" class:hot={warn}>{plain(past ? l.spent : l.left)}</span></span>{#if !past}{@render line(has ? l.spent / has * 100 : l.spent > 0 ? 100 : 0, s.daysLeft && s.elapsed && !l.cat.keep ? month : null, warn)}{/if}</span>
       </button>
     {:else}<div class="empty">{#if past}Nothing here{:else}<button class="btn" onclick={() => { app.tab = 'plan'; }}>Plan your spending</button>{/if}</div>{/each}
   </div>

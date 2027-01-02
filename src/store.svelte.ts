@@ -5,9 +5,9 @@ import { sample } from './lib/sample';
 
 export type Tab = 'budget' | 'spending' | 'plan' | 'accounts';
 export type Sheet =
-  | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'compare' } | { is: 'choose'; item: () => { title: string; note: string; value: string | null; more: number } | undefined; pick: (id: string | null) => void; skip: () => void } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; made?: (id: string) => void }
+  | { is: 'add'; tx?: Tx; categoryId?: string; date?: string } | { is: 'todo' } | { is: 'compare' } | { is: 'choose'; item: () => { title: string; note: string; value: string | null; more: number } | undefined; pick: (id: string | null) => void; skip: () => void } | { is: 'category'; id: string } | { is: 'editCategory'; id?: string; kind?: Kind; parentId?: string; made?: (id: string) => void }
   | { is: 'amount'; title: string; hint?: string; value: number; save: (c: number) => void } | { is: 'account'; id: string } | { is: 'editAccount'; id?: string }
-  | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'move'; accountId: string } | { is: 'balances' } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
+  | { is: 'alloc'; id: string; order: string[] } | { is: 'leftover' } | { is: 'pay' } | { is: 'entry'; accountId: string } | { is: 'move'; accountId: string } | { is: 'balances' } | { is: 'flow' } | { is: 'payday' } | { is: 'cover'; id: string } | { is: 'taxfree' } | { is: 'bring' } | { is: 'import' } | { is: 'settings' } | { is: 'passcode' }
   | { is: 'confirm'; title: string; body: string; action: string; danger?: boolean; run: () => void };
 
 export const app = $state({
@@ -15,6 +15,8 @@ export const app = $state({
   tab: 'budget' as Tab, sheets: [] as (Sheet & { key: number })[], now: today(), viewing: today(),
   toast: null as { text: string; undo?: () => void; more?: { label: string; run: () => void }; good?: boolean } | null, /** Counts up with each celebration. */ cheers: 0, /** A newer version that's ready to get. */ update: null as string | null, /** Locked in the middle of an import, so open it again afterwards. */ resume: false, covered: false, /** What Spending should show when it opens. */ only: 'all' as string | null, /** Past months stay as they are until this is on. */ editPast: false, saving: 0, askBio: true,
 });
+/** Worked out once for every change, however many places ask. */
+const sum = $derived(app.data ? summarise(app.data, periodAt(app.data, app.viewing), app.now) : null);
 export const view = {
   get d() { return app.data!; },
   get period() { return periodAt(app.data!, app.viewing); },
@@ -25,7 +27,7 @@ export const view = {
   get isNow() { return this.period.start === this.current.start; },
   /** An earlier month that hasn't been opened for changes. */
   get fixed() { return this.period.end < app.now && !app.editPast; },
-  get sum() { return summarise(app.data!, this.period, app.now); },
+  get sum() { return sum!; },
 };
 
 let toastTimer = 0;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus, Sparkles } from '@lucide/svelte';
+  import { ArrowDownToLine, FileUp, Plus, Sparkles } from '@lucide/svelte';
   import { onDestroy, untrack } from 'svelte';
   import { addDays, editPlan, inPot, money, monthlyNeed, rands, setBalance, showDate, suggestPlan, type Kind } from '../lib/budget';
   import { app, commit, open, view } from '../store.svelte';
@@ -12,8 +12,9 @@
   const part = (k: Kind) => total(k) + (k === 'bill' ? total('yearly') : 0);
   const width = (c: number) => (c / Math.max(1, s.plan.income, s.planned)) * 100, share = (c: number) => (s.plan.income ? Math.round((c / s.plan.income) * 100) : 0);
   // Rows in the order they're on screen, so Next goes down the page.
-  const order = $derived(groups.flatMap((g) => lines.filter((l) => l.cat.kind === g.kind).map((l) => l.cat.id)));
-  const ideas = $derived(s.unassigned > 0 && lines.filter((l) => !l.alloc).length * 2 >= lines.length ? suggestPlan(view.d, view.period, app.now) : {});
+  const order = $derived(groups.flatMap((g) => lines.filter((l) => l.cat.kind === g.kind && !l.auto).map((l) => l.cat.id)));
+  const flowing = $derived(lines.some((l) => l.auto)), couldFlow = $derived(!flowing && s.unassigned > 0 && !view.waiting && lines.some((l) => l.cat.kind === 'save' || l.cat.kind === 'goal'));
+  const ideas = $derived(s.unassigned > 0 && !flowing && lines.filter((l) => !l.alloc).length * 2 >= lines.length ? suggestPlan(view.d, view.period, app.now) : {});
   const suggest = () => { const add = ideas; commit((d) => editPlan(d, view.period, (p) => { Object.assign(p.alloc, add); }), 'Rough amounts to start from'); };
   untrack(() => { app.viewing = app.now; });
   onDestroy(() => { app.viewing = app.now; });
@@ -23,7 +24,7 @@
   const editHand = () => open({ is: 'amount', title: `Money until ${pay}`, hint: "What's in your account right now. Anything you've already spent is already out of it.", value: s.plan.income, save: (c) => commit((d) => setBalance(d, view.current, c, app.now)) });
 </script>
 <div class="page">
-  <header><h1>Plan</h1></header>
+  <header><h1>Plan</h1><button class="link" onclick={() => open({ is: 'bring' })}><FileUp size={18} /> Import</button></header>
   <div class="seg" role="group" aria-label="Which plan"><button aria-pressed={view.isNow} onclick={() => { app.viewing = app.now; }}>Until {pay}</button><button aria-pressed={!view.isNow} onclick={() => { app.viewing = next; }}>From {pay}</button></div>
   <p class="lasts">{lasts}</p>
   <div class="top">
@@ -33,12 +34,13 @@
     <div aria-live="polite">{#if s.unassigned}<p class="rest" class:bad={s.unassigned < 0}>{#if s.unassigned > 0}<b>{money(s.unassigned)}</b> unplanned{:else}<b>{money(-s.unassigned)}</b> more than you have{/if}</p>{/if}</div>
   </div>
   {#if Object.keys(ideas).length > 1}<button class="idea" onclick={suggest}><Sparkles size={18} /> Suggest amounts</button>{/if}
+  {#if couldFlow && Object.keys(ideas).length <= 1}<button class="idea" onclick={() => open({ is: 'flow' })}><ArrowDownToLine size={18} /> Save whatever is left</button>{/if}
   {#each groups as g (g.kind)}
     <div class="sect k-{g.kind}"><h2><i></i>{g.title}</h2><span>{money(total(g.kind))}</span></div>
     <div class="list">
       {#each lines.filter((l) => l.cat.kind === g.kind) as l (l.cat.id)}
-        <div class="row k-{g.kind}"><button class="name" onclick={() => open({ is: 'editCategory', id: l.cat.id })}><span class="ico" style:--k={hue(l.cat.icon)}><Icon name={l.cat.icon} /></span><span class="mid"><b>{l.cat.name}</b>{#if l.cat.fund}{@const need = monthlyNeed(view.d, l.cat, view.period)}<small class:warn={!view.waiting && need !== null && l.alloc < need}>{need === null ? `${rands(inPot(view.d, l.cat))} of ${rands(l.cat.fund.target)}` : need ? `Needs ${rands(need)}` : 'All saved'}</small>{/if}</span></button>
-          <button class="amt" aria-label="{l.cat.name} amount, {money(l.alloc)}" onclick={() => open({ is: 'alloc', id: l.cat.id, order })}>{money(l.alloc)}</button></div>
+        <div class="row k-{g.kind}"><button class="name" onclick={() => open({ is: 'editCategory', id: l.cat.id })}><span class="ico" style:--k={hue(l.cat.icon)}><Icon name={l.cat.icon} /></span><span class="mid"><b>{l.cat.name}</b>{#if l.cat.fund}{@const need = monthlyNeed(view.d, l.cat, view.period)}<small class:warn={!view.waiting && need !== null && l.alloc < need}>{l.auto ? (l.cat.fund.target ? `${rands(inPot(view.d, l.cat))} of ${rands(l.cat.fund.target)}` : 'Whatever is left') : need === null ? (l.cat.fund.target ? `${rands(inPot(view.d, l.cat))} of ${rands(l.cat.fund.target)}` : `${rands(inPot(view.d, l.cat))} saved`) : need ? `Needs ${rands(need)}` : 'All saved'}</small>{:else if l.auto}<small>Whatever is left</small>{:else if l.parts.length}<small>{l.parts.filter((x) => !x.cat.archived).map((x) => x.cat.name).join(', ')}</small>{/if}</span></button>
+          <button class="amt" class:auto={l.auto} aria-label="{l.cat.name} amount, {money(l.alloc)}" onclick={() => open(l.auto ? { is: 'flow' } : { is: 'alloc', id: l.cat.id, order })}>{money(l.alloc)}</button></div>
       {/each}
       <button class="row add" onclick={() => open({ is: 'editCategory', kind: g.kind })}><span class="ico"><Plus size={19} /></span>{g.add}</button>
     </div>
@@ -48,5 +50,6 @@
   .top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); margin: 0 -16px; padding: calc(env(safe-area-inset-top) + 6px) 20px 12px; } .pay { display: flex; justify-content: space-between; align-items: baseline; width: 100%; min-height: 44px; } .pay b { font-size: 26px; letter-spacing: -.02em; }
   .bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); margin: 6px 0 10px; } .bar i { background: var(--k); transition: width .35s var(--ease); } .keys { display: flex; gap: 16px; font-size: 14px; color: var(--soft); flex-wrap: wrap; } .keys span { display: flex; align-items: center; gap: 6px; } .keys i { width: 9px; height: 9px; border-radius: 3px; background: var(--k); } .rest { margin-top: 8px; } .rest b { font-weight: 650; }
   .idea { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 8px; border-radius: 24px; background: var(--tint); color: var(--brand); font-weight: 600; }
+.auto { background: var(--tint); color: var(--brand); } .name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .keys { row-gap: 4px; } .row { gap: 10px; padding-right: 12px; } .lasts { text-align: center; color: var(--soft); font-size: 14px; margin: -8px 0 4px; } h2 i { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; background: var(--k); } .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; } .amt { min-width: 84px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--sunk); text-align: center; font-weight: 600; white-space: nowrap; } .add { gap: 12px; color: var(--brand); font-weight: 600; } .add .ico { color: var(--brand); background: var(--tint); }
 </style>

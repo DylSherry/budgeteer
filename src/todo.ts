@@ -1,5 +1,6 @@
 /** Everything that's waiting for an answer, most pressing first. */
-import { dayDiff, leftover, money, rands, staleAccounts } from './lib/budget';
+import { dayDiff, leftover, money, rands, showDate, staleAccounts } from './lib/budget';
+import { roomLeft, taxYear, usedLife, usedYear, LIFETIME } from './lib/taxfree';
 import { makeBackup } from './backup.svelte';
 import { app, open, view } from './store.svelte';
 
@@ -9,6 +10,7 @@ export function todos(): Todo[] {
   if (view.history) return out;
   const plan = () => { app.tab = 'plan'; };
   if (view.isNow) {
+    if (!view.waiting && s.plan.income && view.current.start > d.created && (d.paid ?? '') < view.current.start) out.push({ id: 'payday', text: `Did ${rands(s.plan.income)} come in?`, icon: 'wallet', run: () => open({ is: 'payday' }) });
     if (s.unassigned < 0 && s.plan.income) out.push({ id: 'plan', text: `Plan is ${rands(-s.unassigned)} too much`, icon: 'wallet', hot: true, run: plan });
     const over = leftover(d, app.now);
     if (over) out.push({ id: 'left', text: `${rands(over)} from last month`, icon: 'piggy', run: () => open({ is: 'leftover' }) });
@@ -18,6 +20,12 @@ export function todos(): Todo[] {
   }
   if (s.uncategorised) out.push({ id: 'none', text: `${money(s.uncategorised)} with no category`, icon: 'none', run: () => { app.only = null; app.tab = 'spending'; } });
   if (view.isNow && staleAccounts(d, app.now).length) out.push({ id: 'balances', text: 'Check your balances', icon: 'bank', run: () => open({ is: 'balances' }) });
+  const y = taxYear(app.now), tf = d.accounts.find((a) => a.type === 'taxfree');
+  if (view.isNow && d.taxfree && tf) {
+    const go = () => { app.tab = 'accounts'; open({ is: 'account', id: tf.id }); };
+    if (usedYear(d, app.now) > y.limit || usedLife(d) > LIFETIME) out.unshift({ id: 'taxover', text: 'Over the tax-free limit', icon: 'shield', hot: true, run: go });
+    else if (dayDiff(app.now, y.end) <= 45 && roomLeft(d, app.now) >= 10000) out.push({ id: 'taxfree', text: `${rands(roomLeft(d, app.now))} tax-free until ${showDate(y.end)}`, icon: 'shield', run: go });
+  }
   const started = d.txs.length > 0 || Object.values(d.plans).some((x) => Object.values(x.alloc).some((n) => n > 0));
   if (view.isNow && !app.demo && (d.lastBackup ? !!d.backupDue || dayDiff(d.lastBackup, app.now) >= 30 : started)) out.push({ id: 'backup', text: 'Save a backup', icon: 'shield', run: makeBackup });
   return out;
